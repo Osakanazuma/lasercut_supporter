@@ -1,0 +1,2214 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UV印刷 外周カットDXF</title>
+<style>
+  /* 色は白・黒・灰と CUT の赤だけ。注意は暗い黄土色。 */
+  :root {
+    --paper: #f8f8f6; --sheet: #ffffff; --ink: #141414; --ink-2: #4d4d4a; --ink-3: #8c8c87;
+    --hair: #d9d9d4; --field: #8c8c87; --tint: #efefeb; --table: #dcdcd7;
+    --cut: #d3121a; --warn: #865a00; --muted: #8c8c87;
+    --sans: "Helvetica Neue", Helvetica, "Nimbus Sans", Arial, "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", sans-serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", Consolas, "DejaVu Sans Mono", monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #151514; --sheet: #1c1c1b; --ink: #ecece8; --ink-2: #b3b3ad; --ink-3: #7d7d78;
+      --hair: #343432; --field: #6c6c67; --tint: #262624; --table: #2b2b29;
+      --cut: #ff4b45; --warn: #d6a243; --muted: #85857f;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--paper); color: var(--ink); font: 13px/1.6 var(--sans);
+         font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .app { display: grid; grid-template-columns: 400px minmax(0, 1fr); height: 100vh; }
+
+  /* ---------- 左の欄: 入力 ---------- */
+  aside { background: var(--paper); border-right: 1px solid var(--ink); overflow-y: auto; padding: 28px 28px 40px; }
+  .mast { margin: 0 0 30px; }
+  h1 { font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: .01em; margin: 0 0 10px; }
+  .sub { margin: 0; color: var(--ink-2); font-size: 12px; line-height: 1.7; }
+  .spec { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap;
+          font-size: 10.5px; letter-spacing: .04em; color: var(--ink-2); }
+  .spec li { padding: 0 10px 0 0; margin: 0 10px 0 0; border-right: 1px solid var(--hair); }
+  .spec li:last-child { border: 0; }
+
+  fieldset { border: 0; margin: 0 0 30px; padding: 0 0 0 40px; min-width: 0; position: relative; }
+  legend { display: block; float: left; width: calc(100% + 40px); margin: 0 0 12px -40px; padding: 8px 0 0;
+           border-top: 2px solid var(--ink); font-size: 14px; font-weight: 700; line-height: 1.4; }
+  legend + * { clear: both; }
+  legend .no { display: inline-block; width: 40px; font-weight: 400; color: var(--ink-3); letter-spacing: .02em; }
+  legend small { font-weight: 400; font-size: 11px; color: var(--ink-3); margin-left: 8px; }
+
+  /* 入力行: 名前 | 値 | 単位 */
+  .f { display: grid; grid-template-columns: minmax(0, 1fr) 6.5em 2.4em; align-items: baseline; column-gap: 6px;
+       padding: 3px 0; }
+  .f .k { font-size: 12.5px; color: var(--ink); }
+  .f .k small, .k .r { font-size: 10.5px; color: var(--ink-3); margin-left: 4px; white-space: nowrap; }
+  .f .u { font-size: 11px; color: var(--ink-3); }
+  .f.sel { grid-template-columns: minmax(0, 1fr) 11.5em; }
+  .f.wide { grid-template-columns: 1fr; row-gap: 4px; }
+  sup { font-size: 9px; line-height: 0; color: var(--ink-3); margin-left: 2px; vertical-align: 5px; }
+
+  input[type=number], input[type=text], select {
+    width: 100%; min-width: 0; font: 15px/1.3 var(--sans); font-variant-numeric: tabular-nums; color: var(--ink);
+    background: transparent; border: 0; border-bottom: 1px solid var(--field); border-radius: 0;
+    padding: 3px 2px 2px; text-align: right; }
+  input[type=text] { text-align: left; font: 13px/1.4 var(--mono); padding: 4px 2px 3px; }
+  input::placeholder { color: var(--ink-3); opacity: 1; }
+  input[type=number]:hover, input[type=text]:hover, select:hover { border-bottom-color: var(--ink); }
+  input[type=number]:focus, input[type=text]:focus, select:focus {
+    outline: none; background: var(--tint); border-bottom-color: var(--ink); box-shadow: 0 1px 0 var(--ink); }
+  input[type=number]:focus-visible, input[type=text]:focus-visible, select:focus-visible { outline: none; }
+  input:disabled { color: var(--ink-3); border-bottom-style: dotted; }
+  input[type=number]::-webkit-inner-spin-button { opacity: 0; }
+  input[type=number]:hover::-webkit-inner-spin-button, input[type=number]:focus::-webkit-inner-spin-button { opacity: 1; }
+  select { appearance: none; -webkit-appearance: none; text-align: left; font-size: 13.5px; padding-right: 18px; cursor: pointer;
+           background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(-45deg, transparent 50%, var(--ink) 50%);
+           background-size: 4px 4px, 4px 4px; background-position: right 7px center, right 3px center; background-repeat: no-repeat; }
+  select option { background: var(--sheet); color: var(--ink); }
+  input[type=color] { width: 100%; height: 22px; padding: 0; border: 1px solid var(--ink); border-radius: 0; background: none; cursor: pointer; }
+  input[type=color]::-webkit-color-swatch-wrapper { padding: 2px; }
+  input[type=color]::-webkit-color-swatch { border: 0; border-radius: 0; }
+  input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+
+  label.check { display: grid; grid-template-columns: 15px 1fr; column-gap: 10px; align-items: center;
+                padding: 4px 0; font-size: 12.5px; cursor: pointer; }
+  fieldset.off label:not(.check), fieldset.off button, fieldset.off .fn { opacity: .38; pointer-events: none; }
+
+  /* 文字だけのボタン */
+  button { font: inherit; color: var(--ink); background: transparent; cursor: pointer; border-radius: 0; }
+  .tb { border: 1px solid var(--ink); padding: 4px 10px; font-size: 12px; line-height: 1.5; }
+  .tb:hover { background: var(--tint); }
+  .tb.on, .tb[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .tb.on::before { content: "● "; color: var(--cut); }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+  .btns.full .tb { flex: 1; }
+
+  /* 動的な情報（寸法・使用中の方式・保存名）: 小さく、行頭に細い縦線 */
+  .live { margin: 8px 0 0; padding: 1px 0 1px 10px; border-left: 1px solid var(--ink); color: var(--ink-2);
+          font-size: 11.5px; line-height: 1.65; }
+  .live:empty { display: none; }
+
+  /* 脚注（折りたたみ）。要点は常に見え、続きは開くと読める */
+  .fns { margin: 10px 0 0; }
+  .fn { font-size: 11px; line-height: 1.6; color: var(--ink-2); }
+  .fn + .fn { margin-top: 2px; }
+  .fn summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 14px 1fr 12px; column-gap: 2px; }
+  .fn summary::-webkit-details-marker { display: none; }
+  .fn summary .m { color: var(--ink-3); font-size: 9.5px; padding-top: 1px; }
+  .fn summary::after { content: "+"; color: var(--ink-3); text-align: right; }
+  .fn[open] summary::after { content: "−"; }
+  .fn summary:hover { color: var(--ink); }
+  .fn p { margin: 2px 0 6px 16px; color: var(--ink-2); }
+  .fn.plain { display: grid; grid-template-columns: 14px 1fr; column-gap: 2px; }
+  .fn.plain .m { color: var(--ink-3); font-size: 9.5px; padding-top: 1px; }
+
+  /* 01 画像 */
+  .drop { border: 1px solid var(--ink); padding: 14px 14px 12px; cursor: pointer; background: var(--sheet);
+          display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 4px 12px; }
+  .drop:hover { background: var(--tint); }
+  .drop.over { outline: 2px solid var(--ink); outline-offset: -3px; background: var(--tint); }
+  .drop b { display: block; font-size: 14px; font-weight: 700; white-space: nowrap; }
+  .drop .d { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .drop .fmt { font-size: 10.5px; color: var(--ink-3); letter-spacing: .04em; white-space: nowrap; }
+  #dropName { flex: 1 0 100%; font: 12px/1.4 var(--mono); color: var(--ink); margin-top: 8px; padding-top: 8px;
+              border-top: 1px solid var(--hair); overflow-wrap: anywhere; }
+  #dropName:empty { display: none; }
+
+  /* ---------- 右: 結果（上）＋校正刷り（下） ---------- */
+  main { display: grid; min-width: 0; min-height: 0;
+         grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: minmax(0, 1fr) auto;
+         grid-template-areas: "stage rail" "cap rail"; background: var(--sheet); }
+  .rail { grid-area: rail; overflow-y: auto; border-left: 1px solid var(--ink); background: var(--sheet); min-height: 0; }
+  .band { padding: 20px 24px 20px; min-width: 0; }
+  .band + .band { border-top: 1px solid var(--hair); }
+  .ro { border-bottom: 1px solid var(--ink); padding-bottom: 18px; }
+  .ro + .band { border-top: 0; }
+  .bh { font-size: 11px; font-weight: 700; letter-spacing: .04em; margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; }
+  .bh .no { font-weight: 400; color: var(--ink-3); width: 24px; }
+  .bh .aux { margin-left: auto; font-weight: 400; color: var(--ink-3); letter-spacing: 0; }
+
+  /* 仕上がり寸法の読み取り（このツールの「答え」） */
+  .ro { grid-area: ro; container-type: inline-size; }
+  #status { transition: none; }
+  #status.busy .ro-big, #status.stale .ro-big, #status.busy dd, #status.stale dd { color: var(--ink-3); }
+  #status.busy .bh .aux::before { content: "計算中…"; color: var(--ink); }
+  #status.busy .wh { display: none; }
+  .ro-big { font-size: clamp(26px, 12cqi, 44px); line-height: 1.05; font-weight: 400; letter-spacing: -.02em; margin: 4px 0 18px; }
+  .ro-big .x { font-weight: 300; color: var(--ink-3); margin: 0 .12em; font-size: .8em; }
+  .ro-big .u { font-size: 14px; letter-spacing: 0; color: var(--ink-2); margin-left: 6px; }
+  .ro-sub { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; column-gap: 16px; margin: 0;
+            border-top: 1px solid var(--hair); padding-top: 10px; }
+  .ro-sub dt { font-size: 10.5px; color: var(--ink-3); }
+  .ro-sub dd { margin: 0; font-size: 17px; line-height: 1.3; white-space: nowrap; }
+  .ro-sub dd small { font-size: 10.5px; color: var(--ink-3); margin-left: 3px; }
+
+  /* 07 検査結果 */
+  .ck { grid-area: ck; }
+  .checks { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--ink); }
+  .checks li { display: grid; grid-template-columns: 30px 1fr; column-gap: 8px; padding: 3px 0 4px;
+               border-bottom: 1px solid var(--hair); font-size: 11.5px; line-height: 1.5; }
+  .checks li::before { font-size: 10px; font-weight: 700; letter-spacing: .04em; padding-top: 1px; }
+  .checks li.ok::before { content: "OK"; color: var(--ink); }
+  .checks li.warn::before { content: "注意"; color: var(--warn); }
+  .checks li.warn { color: var(--ink); }
+  .checks li.bad::before { content: "不可"; color: var(--cut); }
+  .checks li.bad { color: var(--cut); font-weight: 700; }
+  #checkSum .w { color: var(--warn); }
+  #checkSum .b { color: var(--cut); }
+
+  /* 08 出力 */
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 12px; }
+  .out { grid-area: out; }
+  /* 右列が画面に収まらないときも、保存欄は下に貼り付けて常に見せる（検査結果がその下をスクロールする） */
+  .rail > .out { position: sticky; bottom: 0; background: var(--sheet); border-top: 1px solid var(--ink); }
+  .out fieldset { padding: 0; margin: 0; }
+  #save { display: flex; justify-content: space-between; align-items: baseline; width: 100%; margin: 10px 0 6px;
+          padding: 10px 14px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper);
+          font-size: 14px; font-weight: 700; letter-spacing: .02em; }
+  #save::after { content: "DXF ↓"; font-weight: 400; font-size: 11px; letter-spacing: .06em; }
+  #save:hover:not(:disabled) { background: var(--ink-2); border-color: var(--ink-2); }
+  #save:disabled { background: transparent; color: var(--ink-3); border-color: var(--hair); cursor: not-allowed; }
+  #save:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  #savePrint { display: flex; justify-content: space-between; align-items: baseline; width: 100%; margin: 0 0 6px;
+               padding: 8px 14px; border: 1px solid var(--ink); font-size: 13px; font-weight: 700; }
+  #savePrint::after { content: "PNG ↓"; font-weight: 400; font-size: 11px; letter-spacing: .06em; }
+  #savePrint:hover:not(:disabled) { background: var(--tint); }
+  #savePrint:disabled { color: var(--ink-3); border-color: var(--hair); cursor: not-allowed; }
+  #savePrint[hidden] { display: none; }
+  .live b { color: var(--ink); font-weight: 700; }
+
+  /* 校正刷り: ライトテーブルの上の一枚 */
+  #stage { grid-area: stage; border-top: 0; position: relative; background: var(--table); overflow: hidden; cursor: grab; min-height: 0; }
+  #stage.picking { cursor: crosshair; }
+  #view { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .legend { grid-area: cap; display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 7px 20px 8px; align-items: center;
+            border-top: 1px solid var(--hair); background: var(--sheet); font-size: 11px; color: var(--ink-2); }
+  .legend .fig { font-weight: 700; color: var(--ink); }
+  .legend span.s { display: inline-block; width: 18px; height: 0; border-top: 1.5px solid; vertical-align: middle; margin-right: 6px; }
+  .legend .ops { margin-left: auto; color: var(--ink-3); }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-2); pointer-events: none;
+           font-size: 12px; text-align: center; }
+  .empty b { display: block; font-size: 15px; color: var(--ink); margin-bottom: 4px; }
+  #dxf-out { display: none; }
+
+  @media (max-width: 1180px) {
+    .app { grid-template-columns: 340px minmax(0, 1fr); }
+    aside { padding: 24px 20px 36px; }
+    main { grid-template-columns: minmax(0, 1fr) 300px; }
+    .band { padding: 18px 18px; }
+  }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; height: auto; }
+    aside { border-right: 0; padding: 22px 16px 10px; overflow: visible; }
+    fieldset { padding-left: 0; }
+    legend { width: 100%; margin-left: 0; }
+    legend .no { width: 30px; }
+    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
+           grid-template-areas: "ro" "stage" "cap" "ck" "out"; border-top: 2px solid var(--ink); }
+    .rail { display: contents; }
+    .rail > .out { position: static; border-top: 0; }
+    .band { padding: 18px 16px; }
+    .ro { border-bottom: 1px solid var(--ink); padding-bottom: 16px; }
+    .ck { border-bottom: 1px solid var(--hair); }
+    .out { padding-bottom: 32px; }
+    #stage { height: 62vh; }
+    .legend { padding: 8px 16px; gap: 2px 12px; font-size: 10.5px; border-bottom: 1px solid var(--ink); }
+    .legend .ops { margin-left: 0; }
+    .ro-big { font-size: 40px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <header class="mast">
+      <h1>UV印刷 外周カットDXF</h1>
+      <p class="sub">印刷した絵柄の周りをレーザーで切るための切断線を作ります。処理はすべてこのブラウザ内で行います。</p>
+      <ul class="spec" aria-label="出力形式"><li>CUT レイヤー</li><li>単位 mm</li><li>閉じた LWPOLYLINE</li></ul>
+    </header>
+
+    <fieldset>
+      <legend><span class="no">01</span>画像</legend>
+      <div class="drop" id="drop" role="button" tabindex="0" aria-label="画像を選択（ドロップまたはクリック）">
+        <div><b>画像をここにドロップ</b><span class="d">またはクリックして選択</span></div>
+        <span class="fmt">PNG / JPEG / WebP</span>
+        <span id="dropName"></span>
+        <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend><span class="no">02</span>寸法<small>印刷時と同じにする</small></legend>
+      <label class="f"><span class="k">キャンバス幅</span><input type="number" id="widthMm" min="1" step="0.1"><span class="u">mm</span></label>
+      <p class="live" id="sizeHint">画像を読み込むと、画素数と高さが表示されます。</p>
+    </fieldset>
+
+    <fieldset>
+      <legend><span class="no">03</span>シルエット抽出</legend>
+      <label class="f sel"><span class="k">方式</span>
+        <select id="method">
+          <option value="auto">自動</option>
+          <option value="alpha">透明度（アルファ）</option>
+          <option value="color">背景色との差</option>
+        </select>
+      </label>
+      <label class="f"><span class="k">背景色</span><input type="color" id="bgColor" value="#ffffff"><span class="u"></span></label>
+      <div class="btns full">
+        <button class="tb" id="pick" type="button" aria-pressed="false" title="スポイトで背景色を指定（プレビューをクリック）">スポイトで指定</button>
+        <button class="tb" id="autoBg" type="button">縁から自動</button>
+      </div>
+      <label class="f"><span class="k">色差の許容値<span class="r">0–441</span></span><input type="number" id="colorTol" value="32" min="1" max="441" step="1"><span class="u"></span></label>
+      <label class="f"><span class="k">アルファしきい値<span class="r">0–254</span></span><input type="number" id="alphaThr" value="128" min="0" max="254" step="1"><span class="u"></span></label>
+      <label class="f"><span class="k">孤立点の除去</span><input type="number" id="despeckle" value="0.1" min="0" step="0.05"><span class="u">mm²</span></label>
+      <p class="live" id="methodHint"></p>
+    </fieldset>
+
+    <fieldset>
+      <legend><span class="no">04</span>切断線</legend>
+      <label class="f"><span class="k">フチ幅<sup>1</sup></span><input type="number" id="border" value="2" min="0" step="0.1"><span class="u">mm</span></label>
+      <label class="f"><span class="k">カーフ補正<sup>2</sup></span><input type="number" id="kerf" value="0" min="0" step="0.01"><span class="u">mm</span></label>
+      <label class="f"><span class="k">単純化の許容誤差</span><input type="number" id="simplify" value="0.02" min="0" step="0.01"><span class="u">mm</span></label>
+      <label class="f"><span class="k">この面積未満の独立部品を除く</span><input type="number" id="dropParts" value="0" min="0" step="1"><span class="u">mm²</span></label>
+      <div class="fns">
+        <details class="fn"><summary><span class="m">1</span><span>フチ幅 — 印刷とレーザーの位置ズレを吸収する余白</span></summary>
+          <p>絵柄の外側に残す透明の余白。印刷とレーザーの位置ズレを吸収します。</p></details>
+        <details class="fn"><summary><span class="m">2</span><span>Laserbox 側でも補正するなら二重補正になるので 0 のまま</span></summary>
+          <p>レーザーの切り幅。入れると線をその半分だけさらに外へ出します。Laserbox側でも補正するなら二重になるので0のまま。</p></details>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend><span class="no">05</span>キーホルダー穴</legend>
+      <label class="check"><input type="checkbox" id="krOn"><span>穴を付ける</span></label>
+      <label class="f"><span class="k">穴の直径</span><input type="number" id="krDia" value="3" min="0.5" step="0.1"><span class="u">mm</span></label>
+      <label class="f"><span class="k">穴まわりの幅</span><input type="number" id="krWall" value="2" min="0" step="0.1"><span class="u">mm</span></label>
+      <label class="f sel"><span class="k">位置</span>
+        <select id="krPos">
+          <option value="top">いちばん高い所</option>
+          <option value="center">左右中央</option>
+          <option value="x">X を指定</option>
+        </select>
+      </label>
+      <label class="f"><span class="k">X</span><input type="number" id="krX" step="0.1"><span class="u">mm</span></label>
+      <div class="btns full">
+        <button class="tb" id="krPick" type="button" aria-pressed="false">プレビューをクリックして位置を指定</button>
+      </div>
+      <div class="fns">
+        <details class="fn"><summary><span class="m">注</span><span>DXF では穴を外周より先に書く（穴から切られる）</span></summary>
+          <p>絵柄の上に耳を張り出して穴を開けます。穴の縁から印刷まではフチ幅と同じだけ空けます。DXFでは穴を外周より先に書くので、加工順を保つ設定なら穴から切られます。</p></details>
+      </div>
+    </fieldset>
+
+    <fieldset id="printSet">
+      <legend><span class="no">06</span>印刷用PNG<small>位置合わせ・塗り足し</small></legend>
+      <label class="check"><input type="checkbox" id="prMarks"><span>① トンボを付ける（印刷用PNGとDXFの両方）</span></label>
+      <label class="check"><input type="checkbox" id="prBleed"><span>② フチを塗る（塗り足し）</span></label>
+      <label class="f"><span class="k">塗り色</span><input type="color" id="prColor" value="#ffffff"><span class="u"></span></label>
+      <label class="f"><span class="k">塗り足し<span class="r">切断線の外へ</span></span><input type="number" id="prBleedMm" value="1" min="0.2" max="3" step="0.1"><span class="u">mm</span></label>
+      <p class="live" id="printHint"></p>
+      <div class="fns">
+        <details class="fn"><summary><span class="m">①</span><span>トンボ — カメラで十字を4つとも重ねてから切る</span></summary>
+          <p>絵柄の外（端材側）に黒い十字を4つ印刷し、DXFにも同じ位置に十字（MARKレイヤー・青・開いた線）を入れます。Laserboxのカメラで十字を4つとも重ねてから、十字を削除して切ります。左下の十字にだけ斜線があり、反転や180°の置き間違いに気付けます。1つ合わせると他がずれるときは、印刷幅が違います。</p></details>
+        <details class="fn"><summary><span class="m">②</span><span>塗り足し — 消えるのは透明な筋だけ。ズレそのものは①で減らす</span></summary>
+          <p>部品全体（フチと絵柄の透明な所も）を塗り色で塗り、切断線より外へ塗り足し分はみ出させます。位置が塗り足し以内でずれても、印刷の端と切断の端の間に透明な筋が出ません。フチの太さの左右差は残るので、ズレ自体は①で減らします。インクの上を切るので、縁の焦げ・変色は試し切りで確認してください。白は印刷ソフトが不透明部分に白インクを敷く設定ならそのまま刷れます。</p></details>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend><span class="no">07</span>検査のしきい値<small>アクリル・暫定</small></legend>
+      <label class="f"><span class="k">くびれの最小幅</span><input type="number" id="minNeck" value="1.0" min="0" step="0.1"><span class="u">mm</span></label>
+      <label class="f"><span class="k">切断線どうしの最小間隔</span><input type="number" id="minGap" value="0.3" min="0" step="0.05"><span class="u">mm</span></label>
+      <div class="fns"><p class="fn plain"><span class="m">注</span><span>板厚・加工条件で変わります。試験片で確認してください。</span></p></div>
+    </fieldset>
+  </aside>
+
+  <main>
+    <div class="rail">
+    <section class="band ro" aria-label="仕上がり">
+      <div id="status" class="stale" aria-live="polite"><p class="bh"><span>仕上がり寸法</span><span class="aux"><span class="wh">W × H</span></span></p><div class="ro-big"><span class="n">—</span><span class="x">×</span><span class="n">—</span><span class="u">mm</span></div><dl class="ro-sub"><div><dt>部品</dt><dd>—</dd></div><div><dt>頂点</dt><dd>—</dd></div><div><dt>作業分解能</dt><dd>—</dd></div><div><dt>計算</dt><dd>—</dd></div></dl></div>
+    </section>
+
+    <section class="band ck" aria-labelledby="ckh">
+      <p class="bh" id="ckh"><span class="no">08</span><span>検査結果</span><span class="aux" id="checkSum"></span></p>
+      <ul class="checks" id="checks"><li class="warn">画像を読み込んでください</li></ul>
+    </section>
+
+    <section class="band out">
+      <fieldset>
+        <legend class="bh" style="float:none;width:auto;border:0;padding:0;margin:0 0 10px;font-size:11px"><span class="no">09</span>出力</legend>
+        <div class="pair">
+          <label class="check"><input type="checkbox" id="mirror"><span>DXFを左右反転する</span></label>
+          <label class="check"><input type="checkbox" id="flipY"><span>DXFを上下反転する</span></label>
+        </div>
+        <div class="fns" style="margin:2px 0 10px">
+          <details class="fn"><summary><span class="m">注</span><span>裏刷りなどで切断線を鏡写しにしたいとき</span></summary>
+            <p>裏刷り（透明板の裏から印刷）などで切断線を鏡写しにしたいとき。印刷キャンバスの中心線で反転し、原点は左下のまま。両方入れると180°回転と同じ。プレビューも反転して表示します。</p></details>
+        </div>
+        <label class="f wide"><span class="k">ファイル名</span><input type="text" id="fileName" spellcheck="false" autocomplete="off"></label>
+        <p class="live" id="fileNameHint">空欄なら薄く表示されている名前で保存します。.dxf は自動で付きます。</p>
+        <button id="save" type="button" disabled>DXFを保存</button>
+        <button id="savePrint" type="button" disabled hidden>印刷用PNGを保存</button>
+        <p class="live" id="printSize"></p>
+        <p class="fn plain" style="margin:0"><span class="m">注</span><span id="saveNote">保存されるのは CUT レイヤー（赤）だけ。座標は印刷キャンバスの左下が (0, 0)。</span></p>
+      </fieldset>
+    </section>
+    </div>
+
+    <div id="stage">
+      <canvas id="view"></canvas>
+      <div class="empty" id="empty"><div><b>プレビュー</b>ホイールで拡大、ドラッグで移動</div></div>
+    </div>
+      <div class="legend">
+        <span class="fig">校正</span>
+        <span><span class="s" style="border-color:var(--cut)"></span>切断線</span>
+        <span><span class="s" style="border-color:var(--muted);border-top-style:dashed"></span>印刷キャンバス（印刷用PNGは外側の点線）</span>
+        <span><span class="s" style="border-color:var(--warn)"></span>注意箇所（○ 間隔・くびれ / × 除去した孤立点）</span>
+        <span class="ops">ホイール 拡大 ・ ドラッグ 移動 ・ ダブルクリック 全体表示</span>
+      </div>
+  </main>
+</div>
+<pre id="dxf-out"></pre>
+
+<script>
+/* ---- dxf-template.js ---- */
+// web/make_dxf_template.py が生成。手で編集しないこと
+var UV_DXF_TEMPLATE = {"head": "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1024\n  9\n$ACADMAINTVER\n 70\n6\n  9\n$DWGCODEPAGE\n  3\nANSI_1252\n  9\n$LASTSAVEDBY\n  1\nezdxf\n  9\n$INSBASE\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$EXTMIN\n 10\n1e+20\n 20\n1e+20\n 30\n1e+20\n  9\n$EXTMAX\n 10\n-1e+20\n 20\n-1e+20\n 30\n-1e+20\n  9\n$LIMMIN\n 10\n0.0\n 20\n0.0\n  9\n$LIMMAX\n 10\n420.0\n 20\n297.0\n  9\n$ORTHOMODE\n 70\n0\n  9\n$REGENMODE\n 70\n1\n  9\n$FILLMODE\n 70\n1\n  9\n$QTEXTMODE\n 70\n0\n  9\n$MIRRTEXT\n 70\n1\n  9\n$LTSCALE\n 40\n1.0\n  9\n$ATTMODE\n 70\n1\n  9\n$TEXTSIZE\n 40\n2.5\n  9\n$TRACEWID\n 40\n1.0\n  9\n$TEXTSTYLE\n  7\nStandard\n  9\n$CLAYER\n  8\n0\n  9\n$CELTYPE\n  6\nByLayer\n  9\n$CECOLOR\n 62\n256\n  9\n$CELTSCALE\n 40\n1.0\n  9\n$DISPSILH\n 70\n0\n  9\n$DIMSCALE\n 40\n1.0\n  9\n$DIMASZ\n 40\n2.5\n  9\n$DIMEXO\n 40\n0.625\n  9\n$DIMDLI\n 40\n3.75\n  9\n$DIMRND\n 40\n0.0\n  9\n$DIMDLE\n 40\n0.0\n  9\n$DIMEXE\n 40\n1.25\n  9\n$DIMTP\n 40\n0.0\n  9\n$DIMTM\n 40\n0.0\n  9\n$DIMTXT\n 40\n2.5\n  9\n$DIMCEN\n 40\n2.5\n  9\n$DIMTSZ\n 40\n0.0\n  9\n$DIMTOL\n 70\n0\n  9\n$DIMLIM\n 70\n0\n  9\n$DIMTIH\n 70\n0\n  9\n$DIMTOH\n 70\n0\n  9\n$DIMSE1\n 70\n0\n  9\n$DIMSE2\n 70\n0\n  9\n$DIMTAD\n 70\n1\n  9\n$DIMZIN\n 70\n8\n  9\n$DIMBLK\n  1\n\n  9\n$DIMASO\n 70\n1\n  9\n$DIMSHO\n 70\n1\n  9\n$DIMPOST\n  1\n\n  9\n$DIMAPOST\n  1\n\n  9\n$DIMALT\n 70\n0\n  9\n$DIMALTD\n 70\n3\n  9\n$DIMALTF\n 40\n0.03937007874\n  9\n$DIMLFAC\n 40\n1.0\n  9\n$DIMTOFL\n 70\n1\n  9\n$DIMTVP\n 40\n0.0\n  9\n$DIMTIX\n 70\n0\n  9\n$DIMSOXD\n 70\n0\n  9\n$DIMSAH\n 70\n0\n  9\n$DIMBLK1\n  1\n\n  9\n$DIMBLK2\n  1\n\n  9\n$DIMSTYLE\n  2\nISO-25\n  9\n$DIMCLRD\n 70\n0\n  9\n$DIMCLRE\n 70\n0\n  9\n$DIMCLRT\n 70\n0\n  9\n$DIMTFAC\n 40\n1.0\n  9\n$DIMGAP\n 40\n0.625\n  9\n$DIMJUST\n 70\n0\n  9\n$DIMSD1\n 70\n0\n  9\n$DIMSD2\n 70\n0\n  9\n$DIMTOLJ\n 70\n0\n  9\n$DIMTZIN\n 70\n8\n  9\n$DIMALTZ\n 70\n0\n  9\n$DIMALTTZ\n 70\n0\n  9\n$DIMUPT\n 70\n0\n  9\n$DIMDEC\n 70\n2\n  9\n$DIMTDEC\n 70\n2\n  9\n$DIMALTU\n 70\n2\n  9\n$DIMALTTD\n 70\n3\n  9\n$DIMTXSTY\n  7\nStandard\n  9\n$DIMAUNIT\n 70\n0\n  9\n$DIMADEC\n 70\n0\n  9\n$DIMALTRND\n 40\n0.0\n  9\n$DIMAZIN\n 70\n0\n  9\n$DIMDSEP\n 70\n44\n  9\n$DIMATFIT\n 70\n3\n  9\n$DIMFRAC\n 70\n0\n  9\n$DIMLDRBLK\n  1\n\n  9\n$DIMLUNIT\n 70\n2\n  9\n$DIMLWD\n 70\n-2\n  9\n$DIMLWE\n 70\n-2\n  9\n$DIMTMOVE\n 70\n0\n  9\n$DIMFXL\n 40\n1.0\n  9\n$DIMFXLON\n 70\n0\n  9\n$DIMJOGANG\n 40\n0.785398163397\n  9\n$DIMTFILL\n 70\n0\n  9\n$DIMTFILLCLR\n 70\n0\n  9\n$DIMARCSYM\n 70\n0\n  9\n$DIMLTYPE\n  6\n\n  9\n$DIMLTEX1\n  6\n\n  9\n$DIMLTEX2\n  6\n\n  9\n$DIMTXTDIRECTION\n 70\n0\n  9\n$LUNITS\n 70\n2\n  9\n$LUPREC\n 70\n4\n  9\n$SKETCHINC\n 40\n1.0\n  9\n$FILLETRAD\n 40\n10.0\n  9\n$AUNITS\n 70\n0\n  9\n$AUPREC\n 70\n2\n  9\n$MENU\n  1\n.\n  9\n$ELEVATION\n 40\n0.0\n  9\n$PELEVATION\n 40\n0.0\n  9\n$THICKNESS\n 40\n0.0\n  9\n$LIMCHECK\n 70\n0\n  9\n$CHAMFERA\n 40\n0.0\n  9\n$CHAMFERB\n 40\n0.0\n  9\n$CHAMFERC\n 40\n0.0\n  9\n$CHAMFERD\n 40\n0.0\n  9\n$SKPOLY\n 70\n0\n  9\n$TDCREATE\n 40\n2461361.598738426\n  9\n$TDUCREATE\n 40\n2458532.153996898\n  9\n$TDUPDATE\n 40\n2461361.598738426\n  9\n$TDUUPDATE\n 40\n2458532.1544311\n  9\n$TDINDWG\n 40\n0.0\n  9\n$TDUSRTIMER\n 40\n0.0\n  9\n$USRTIMER\n 70\n1\n  9\n$ANGBASE\n 50\n0.0\n  9\n$ANGDIR\n 70\n0\n  9\n$PDMODE\n 70\n0\n  9\n$PDSIZE\n 40\n0.0\n  9\n$PLINEWID\n 40\n0.0\n  9\n$SPLFRAME\n 70\n0\n  9\n$SPLINETYPE\n 70\n6\n  9\n$SPLINESEGS\n 70\n8\n  9\n$HANDSEED\n  5\n@@HANDSEED@@\n  9\n$SURFTAB1\n 70\n6\n  9\n$SURFTAB2\n 70\n6\n  9\n$SURFTYPE\n 70\n6\n  9\n$SURFU\n 70\n6\n  9\n$SURFV\n 70\n6\n  9\n$UCSBASE\n  2\n\n  9\n$UCSNAME\n  2\n\n  9\n$UCSORG\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSXDIR\n 10\n1.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSYDIR\n 10\n0.0\n 20\n1.0\n 30\n0.0\n  9\n$UCSORTHOREF\n  2\n\n  9\n$UCSORTHOVIEW\n 70\n0\n  9\n$UCSORGTOP\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGBOTTOM\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGLEFT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGRIGHT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGFRONT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGBACK\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSBASE\n  2\n\n  9\n$PUCSNAME\n  2\n\n  9\n$PUCSORG\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSXDIR\n 10\n1.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSYDIR\n 10\n0.0\n 20\n1.0\n 30\n0.0\n  9\n$PUCSORTHOREF\n  2\n\n  9\n$PUCSORTHOVIEW\n 70\n0\n  9\n$PUCSORGTOP\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGBOTTOM\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGLEFT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGRIGHT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGFRONT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGBACK\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$USERI1\n 70\n0\n  9\n$USERI2\n 70\n0\n  9\n$USERI3\n 70\n0\n  9\n$USERI4\n 70\n0\n  9\n$USERI5\n 70\n0\n  9\n$USERR1\n 40\n0.0\n  9\n$USERR2\n 40\n0.0\n  9\n$USERR3\n 40\n0.0\n  9\n$USERR4\n 40\n0.0\n  9\n$USERR5\n 40\n0.0\n  9\n$WORLDVIEW\n 70\n1\n  9\n$SHADEDGE\n 70\n3\n  9\n$SHADEDIF\n 70\n70\n  9\n$TILEMODE\n 70\n1\n  9\n$MAXACTVP\n 70\n64\n  9\n$PINSBASE\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PLIMCHECK\n 70\n0\n  9\n$PEXTMIN\n 10\n1e+20\n 20\n1e+20\n 30\n1e+20\n  9\n$PEXTMAX\n 10\n-1e+20\n 20\n-1e+20\n 30\n-1e+20\n  9\n$PLIMMIN\n 10\n0.0\n 20\n0.0\n  9\n$PLIMMAX\n 10\n420.0\n 20\n297.0\n  9\n$UNITMODE\n 70\n0\n  9\n$VISRETAIN\n 70\n1\n  9\n$PLINEGEN\n 70\n0\n  9\n$PSLTSCALE\n 70\n1\n  9\n$TREEDEPTH\n 70\n3020\n  9\n$CMLSTYLE\n  2\nStandard\n  9\n$CMLJUST\n 70\n0\n  9\n$CMLSCALE\n 40\n20.0\n  9\n$PROXYGRAPHICS\n 70\n1\n  9\n$MEASUREMENT\n 70\n1\n  9\n$CELWEIGHT\n370\n-1\n  9\n$ENDCAPS\n280\n0\n  9\n$JOINSTYLE\n280\n0\n  9\n$LWDISPLAY\n290\n0\n  9\n$INSUNITS\n 70\n4\n  9\n$HYPERLINKBASE\n  1\n\n  9\n$STYLESHEET\n  1\n\n  9\n$XEDIT\n290\n1\n  9\n$CEPSNTYPE\n380\n0\n  9\n$PSTYLEMODE\n290\n1\n  9\n$FINGERPRINTGUID\n  2\n{27611F0D-E313-450A-A074-56CC33D71243}\n  9\n$VERSIONGUID\n  2\n{BDE8997B-30D6-4C49-B943-1F8C180FED9F}\n  9\n$EXTNAMES\n290\n1\n  9\n$PSVPSCALE\n 40\n0.0\n  9\n$OLESTARTUP\n290\n0\n  9\n$SORTENTS\n280\n127\n  9\n$INDEXCTL\n280\n0\n  9\n$HIDETEXT\n280\n1\n  9\n$XCLIPFRAME\n280\n1\n  9\n$HALOGAP\n280\n0\n  9\n$OBSCOLOR\n 70\n257\n  9\n$OBSLTYPE\n280\n0\n  9\n$INTERSECTIONDISPLAY\n280\n0\n  9\n$INTERSECTIONCOLOR\n 70\n257\n  9\n$DIMASSOC\n280\n2\n  9\n$PROJECTNAME\n  1\n\n  9\n$CAMERADISPLAY\n290\n0\n  9\n$LENSLENGTH\n 40\n50.0\n  9\n$CAMERAHEIGHT\n 40\n0.0\n  9\n$STEPSPERSEC\n 40\n24.0\n  9\n$STEPSIZE\n 40\n100.0\n  9\n$3DDWFPREC\n 40\n2.0\n  9\n$PSOLWIDTH\n 40\n0.005\n  9\n$PSOLHEIGHT\n 40\n0.08\n  9\n$LOFTANG1\n 40\n1.570796326795\n  9\n$LOFTANG2\n 40\n1.570796326795\n  9\n$LOFTMAG1\n 40\n0.0\n  9\n$LOFTMAG2\n 40\n0.0\n  9\n$LOFTPARAM\n 70\n7\n  9\n$LOFTNORMALS\n280\n1\n  9\n$LATITUDE\n 40\n37.795\n  9\n$LONGITUDE\n 40\n-122.394\n  9\n$NORTHDIRECTION\n 40\n0.0\n  9\n$TIMEZONE\n 70\n-8000\n  9\n$LIGHTGLYPHDISPLAY\n280\n1\n  9\n$TILEMODELIGHTSYNCH\n280\n1\n  9\n$CMATERIAL\n347\n20\n  9\n$SOLIDHIST\n280\n0\n  9\n$SHOWHIST\n280\n1\n  9\n$DWFFRAME\n280\n2\n  9\n$DGNFRAME\n280\n2\n  9\n$REALWORLDSCALE\n290\n1\n  9\n$INTERFERECOLOR\n 62\n256\n  9\n$CSHADOW\n280\n0\n  9\n$SHADOWPLANELOCATION\n 40\n0.0\n  0\nENDSEC\n  0\nSECTION\n  2\nCLASSES\n  0\nCLASS\n  1\nACDBDICTIONARYWDFLT\n  2\nAcDbDictionaryWithDefault\n  3\nObjectDBX Classes\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nSUN\n  2\nAcDbSun\n  3\nSCENEOE\n 90\n1153\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nVISUALSTYLE\n  2\nAcDbVisualStyle\n  3\nObjectDBX Classes\n 90\n4095\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nMATERIAL\n  2\nAcDbMaterial\n  3\nObjectDBX Classes\n 90\n1153\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nSCALE\n  2\nAcDbScale\n  3\nObjectDBX Classes\n 90\n1153\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nTABLESTYLE\n  2\nAcDbTableStyle\n  3\nObjectDBX Classes\n 90\n4095\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nMLEADERSTYLE\n  2\nAcDbMLeaderStyle\n  3\nACDB_MLEADERSTYLE_CLASS\n 90\n4095\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nDICTIONARYVAR\n  2\nAcDbDictionaryVar\n  3\nObjectDBX Classes\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nCELLSTYLEMAP\n  2\nAcDbCellStyleMap\n  3\nObjectDBX Classes\n 90\n1152\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nMENTALRAYRENDERSETTINGS\n  2\nAcDbMentalRayRenderSettings\n  3\nSCENEOE\n 90\n1024\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nACDBDETAILVIEWSTYLE\n  2\nAcDbDetailViewStyle\n  3\nObjectDBX Classes\n 90\n1025\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nACDBSECTIONVIEWSTYLE\n  2\nAcDbSectionViewStyle\n  3\nObjectDBX Classes\n 90\n1025\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nRASTERVARIABLES\n  2\nAcDbRasterVariables\n  3\nISM\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nLAYOUT\n  2\nAcDbLayout\n  3\nObjectDBX Classes\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nACDBPLACEHOLDER\n  2\nAcDbPlaceHolder\n  3\nObjectDBX Classes\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nENDSEC\n  0\nSECTION\n  2\nTABLES\n  0\nTABLE\n  2\nVPORT\n  5\n8\n330\n0\n100\nAcDbSymbolTable\n 70\n1\n  0\nVPORT\n  5\n23\n330\n8\n100\nAcDbSymbolTableRecord\n100\nAcDbViewportTableRecord\n  2\n*Active\n 70\n0\n 10\n0.0\n 20\n0.0\n 11\n1.0\n 21\n1.0\n 12\n0.0\n 22\n0.0\n 13\n0.0\n 23\n0.0\n 14\n0.5\n 24\n0.5\n 15\n0.5\n 25\n0.5\n 16\n0.0\n 26\n0.0\n 36\n1.0\n 17\n0.0\n 27\n0.0\n 37\n0.0\n 40\n1000.0\n 41\n1.34\n 42\n50.0\n 43\n0.0\n 44\n0.0\n 50\n0.0\n 51\n0.0\n 71\n0\n 72\n1000\n 73\n1\n 74\n3\n 75\n0\n 76\n0\n 77\n0\n 78\n0\n281\n0\n 65\n0\n146\n0.0\n  0\nENDTAB\n  0\nTABLE\n  2\nLTYPE\n  5\n2\n330\n0\n100\nAcDbSymbolTable\n 70\n3\n  0\nLTYPE\n  5\n24\n330\n2\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\nByBlock\n 70\n0\n  3\n\n 72\n65\n 73\n0\n 40\n0.0\n  0\nLTYPE\n  5\n25\n330\n2\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\nByLayer\n 70\n0\n  3\n\n 72\n65\n 73\n0\n 40\n0.0\n  0\nLTYPE\n  5\n26\n330\n2\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\nContinuous\n 70\n0\n  3\n\n 72\n65\n 73\n0\n 40\n0.0\n  0\nENDTAB\n  0\nTABLE\n  2\nLAYER\n  5\n1\n330\n0\n100\nAcDbSymbolTable\n 70\n3\n  0\nLAYER\n  5\n27\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\n0\n 70\n0\n 62\n7\n  6\nContinuous\n370\n-3\n390\n13\n347\n21\n  0\nLAYER\n  5\n28\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\nDefpoints\n 70\n0\n 62\n7\n  6\nContinuous\n290\n0\n370\n-3\n390\n13\n347\n21\n  0\nLAYER\n  5\n2F\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\nCUT\n 70\n0\n 62\n1\n420\n16711680\n  6\nContinuous\n370\n-3\n390\n13\n347\n21\n  0\nENDTAB\n  0\nTABLE\n  2\nSTYLE\n  5\n5\n330\n0\n100\nAcDbSymbolTable\n 70\n1\n  0\nSTYLE\n  5\n29\n330\n5\n100\nAcDbSymbolTableRecord\n100\nAcDbTextStyleTableRecord\n  2\nStandard\n 70\n0\n 40\n0.0\n 41\n1.0\n 50\n0.0\n 71\n0\n 42\n2.5\n  3\ntxt\n  4\n\n  0\nENDTAB\n  0\nTABLE\n  2\nVIEW\n  5\n7\n330\n0\n100\nAcDbSymbolTable\n 70\n0\n  0\nENDTAB\n  0\nTABLE\n  2\nUCS\n  5\n6\n330\n0\n100\nAcDbSymbolTable\n 70\n0\n  0\nENDTAB\n  0\nTABLE\n  2\nAPPID\n  5\n3\n330\n0\n100\nAcDbSymbolTable\n 70\n3\n  0\nAPPID\n  5\n2A\n330\n3\n100\nAcDbSymbolTableRecord\n100\nAcDbRegAppTableRecord\n  2\nACAD\n 70\n0\n  0\nAPPID\n  5\n31\n330\n3\n100\nAcDbSymbolTableRecord\n100\nAcDbRegAppTableRecord\n  2\nHATCHBACKGROUNDCOLOR\n 70\n0\n  0\nAPPID\n  5\n32\n330\n3\n100\nAcDbSymbolTableRecord\n100\nAcDbRegAppTableRecord\n  2\nEZDXF\n 70\n0\n  0\nENDTAB\n  0\nTABLE\n  2\nDIMSTYLE\n  5\n4\n330\n0\n100\nAcDbSymbolTable\n 70\n1\n100\nAcDbDimStyleTable\n  0\nDIMSTYLE\n105\n2B\n330\n4\n100\nAcDbSymbolTableRecord\n100\nAcDbDimStyleTableRecord\n  2\nStandard\n 70\n0\n 40\n1.0\n 41\n2.5\n 42\n0.625\n 43\n3.75\n 44\n1.25\n 45\n0.0\n 46\n0.0\n 47\n0.0\n 48\n0.0\n 49\n2.5\n140\n2.5\n141\n2.5\n142\n0.0\n143\n0.03937007874\n144\n1.0\n145\n0.0\n146\n1.0\n147\n0.625\n148\n0.0\n 69\n0\n 70\n0\n 71\n0\n 72\n0\n 73\n0\n 74\n0\n 75\n0\n 76\n0\n 77\n1\n 78\n8\n 79\n3\n170\n0\n171\n3\n172\n1\n173\n0\n174\n0\n175\n0\n176\n0\n177\n0\n178\n0\n179\n2\n271\n2\n272\n2\n273\n2\n274\n3\n275\n0\n276\n0\n277\n2\n278\n44\n279\n0\n280\n0\n281\n0\n282\n0\n283\n0\n284\n8\n285\n0\n286\n0\n288\n0\n289\n3\n290\n0\n371\n-2\n372\n-2\n  0\nENDTAB\n  0\nTABLE\n  2\nBLOCK_RECORD\n  5\n9\n330\n0\n100\nAcDbSymbolTable\n 70\n2\n  0\nBLOCK_RECORD\n  5\n17\n330\n9\n100\nAcDbSymbolTableRecord\n100\nAcDbBlockTableRecord\n  2\n*Model_Space\n340\n1A\n 70\n0\n280\n1\n281\n0\n  0\nBLOCK_RECORD\n  5\n1B\n330\n9\n100\nAcDbSymbolTableRecord\n100\nAcDbBlockTableRecord\n  2\n*Paper_Space\n340\n1E\n 70\n0\n280\n1\n281\n0\n  0\nENDTAB\n  0\nENDSEC\n  0\nSECTION\n  2\nBLOCKS\n  0\nBLOCK\n  5\n18\n330\n17\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockBegin\n  2\n*Model_Space\n 70\n0\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  3\n*Model_Space\n  1\n\n  0\nENDBLK\n  5\n19\n330\n17\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockEnd\n  0\nBLOCK\n  5\n1C\n330\n1B\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockBegin\n  2\n*Paper_Space\n 70\n0\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  3\n*Paper_Space\n  1\n\n  0\nENDBLK\n  5\n1D\n330\n1B\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockEnd\n  0\nENDSEC\n  0\nSECTION\n  2\nENTITIES\n", "tail": "  0\nENDSEC\n  0\nSECTION\n  2\nOBJECTS\n  0\nDICTIONARY\n  5\nA\n330\n0\n100\nAcDbDictionary\n281\n1\n  3\nACAD_COLOR\n350\nB\n  3\nACAD_GROUP\n350\nC\n  3\nACAD_LAYOUT\n350\nD\n  3\nACAD_MATERIAL\n350\nE\n  3\nACAD_MLEADERSTYLE\n350\nF\n  3\nACAD_MLINESTYLE\n350\n10\n  3\nACAD_PLOTSETTINGS\n350\n11\n  3\nACAD_PLOTSTYLENAME\n350\n12\n  3\nACAD_SCALELIST\n350\n14\n  3\nACAD_TABLESTYLE\n350\n15\n  3\nACAD_VISUALSTYLE\n350\n16\n  3\nEZDXF_META\n350\n2D\n  0\nDICTIONARY\n  5\nB\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nDICTIONARY\n  5\nC\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nDICTIONARY\n  5\nD\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nModel\n350\n1A\n  3\nLayout1\n350\n1E\n  0\nDICTIONARY\n  5\nE\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nByBlock\n350\n1F\n  3\nByLayer\n350\n20\n  3\nGlobal\n350\n21\n  0\nDICTIONARY\n  5\nF\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nStandard\n350\n2C\n  0\nDICTIONARY\n  5\n10\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nStandard\n350\n22\n  0\nDICTIONARY\n  5\n11\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nACDBDICTIONARYWDFLT\n  5\n12\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nNormal\n350\n13\n100\nAcDbDictionaryWithDefault\n340\n13\n  0\nACDBPLACEHOLDER\n  5\n13\n330\n12\n  0\nDICTIONARY\n  5\n14\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nDICTIONARY\n  5\n15\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nDICTIONARY\n  5\n16\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nLAYOUT\n  5\n1A\n330\nD\n100\nAcDbPlotSettings\n  1\n\n  4\nA3\n  6\n\n 40\n7.5\n 41\n20.0\n 42\n7.5\n 43\n20.0\n 44\n420.0\n 45\n297.0\n 46\n0.0\n 47\n0.0\n 48\n0.0\n 49\n0.0\n140\n0.0\n141\n0.0\n142\n1.0\n143\n1.0\n 70\n1024\n 72\n1\n 73\n0\n 74\n5\n  7\n\n 75\n16\n 76\n0\n 77\n2\n 78\n300\n147\n1.0\n148\n0.0\n149\n0.0\n100\nAcDbLayout\n  1\nModel\n 70\n1\n 71\n0\n 10\n0.0\n 20\n0.0\n 11\n420.0\n 21\n297.0\n 12\n0.0\n 22\n0.0\n 32\n0.0\n 14\n1e+20\n 24\n1e+20\n 34\n1e+20\n 15\n-1e+20\n 25\n-1e+20\n 35\n-1e+20\n146\n0.0\n 13\n0.0\n 23\n0.0\n 33\n0.0\n 16\n1.0\n 26\n0.0\n 36\n0.0\n 17\n0.0\n 27\n1.0\n 37\n0.0\n 76\n1\n330\n17\n  0\nLAYOUT\n  5\n1E\n330\nD\n100\nAcDbPlotSettings\n  1\n\n  4\nA3\n  6\n\n 40\n7.5\n 41\n20.0\n 42\n7.5\n 43\n20.0\n 44\n420.0\n 45\n297.0\n 46\n0.0\n 47\n0.0\n 48\n0.0\n 49\n0.0\n140\n0.0\n141\n0.0\n142\n1.0\n143\n1.0\n 70\n0\n 72\n1\n 73\n0\n 74\n5\n  7\n\n 75\n16\n 76\n0\n 77\n2\n 78\n300\n147\n1.0\n148\n0.0\n149\n0.0\n100\nAcDbLayout\n  1\nLayout1\n 70\n1\n 71\n1\n 10\n0.0\n 20\n0.0\n 11\n420.0\n 21\n297.0\n 12\n0.0\n 22\n0.0\n 32\n0.0\n 14\n1e+20\n 24\n1e+20\n 34\n1e+20\n 15\n-1e+20\n 25\n-1e+20\n 35\n-1e+20\n146\n0.0\n 13\n0.0\n 23\n0.0\n 33\n0.0\n 16\n1.0\n 26\n0.0\n 36\n0.0\n 17\n0.0\n 27\n1.0\n 37\n0.0\n 76\n1\n330\n1B\n  0\nMATERIAL\n  5\n1F\n102\n{ACAD_REACTORS\n330\nE\n102\n}\n330\nE\n100\nAcDbMaterial\n  1\nByBlock\n  2\n\n 70\n0\n 40\n1.0\n 71\n1\n 41\n1.0\n 91\n-1023410177\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 44\n0.5\n 73\n0\n 45\n1.0\n 46\n1.0\n 77\n1\n  4\n\n 78\n1\n 79\n1\n170\n1\n 48\n1.0\n171\n1\n  6\n\n172\n1\n173\n1\n174\n1\n140\n1.0\n141\n1.0\n175\n1\n  7\n\n176\n1\n177\n1\n178\n1\n143\n1.0\n179\n1\n  8\n\n270\n1\n271\n1\n272\n1\n145\n1.0\n146\n1.0\n273\n1\n  9\n\n274\n1\n275\n1\n276\n1\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 94\n63\n  0\nMATERIAL\n  5\n20\n102\n{ACAD_REACTORS\n330\nE\n102\n}\n330\nE\n100\nAcDbMaterial\n  1\nByLayer\n  2\n\n 70\n0\n 40\n1.0\n 71\n1\n 41\n1.0\n 91\n-1023410177\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 44\n0.5\n 73\n0\n 45\n1.0\n 46\n1.0\n 77\n1\n  4\n\n 78\n1\n 79\n1\n170\n1\n 48\n1.0\n171\n1\n  6\n\n172\n1\n173\n1\n174\n1\n140\n1.0\n141\n1.0\n175\n1\n  7\n\n176\n1\n177\n1\n178\n1\n143\n1.0\n179\n1\n  8\n\n270\n1\n271\n1\n272\n1\n145\n1.0\n146\n1.0\n273\n1\n  9\n\n274\n1\n275\n1\n276\n1\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 94\n63\n  0\nMATERIAL\n  5\n21\n102\n{ACAD_REACTORS\n330\nE\n102\n}\n330\nE\n100\nAcDbMaterial\n  1\nGlobal\n  2\n\n 70\n0\n 40\n1.0\n 71\n1\n 41\n1.0\n 91\n-1023410177\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 44\n0.5\n 73\n0\n 45\n1.0\n 46\n1.0\n 77\n1\n  4\n\n 78\n1\n 79\n1\n170\n1\n 48\n1.0\n171\n1\n  6\n\n172\n1\n173\n1\n174\n1\n140\n1.0\n141\n1.0\n175\n1\n  7\n\n176\n1\n177\n1\n178\n1\n143\n1.0\n179\n1\n  8\n\n270\n1\n271\n1\n272\n1\n145\n1.0\n146\n1.0\n273\n1\n  9\n\n274\n1\n275\n1\n276\n1\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 94\n63\n  0\nMLINESTYLE\n  5\n22\n102\n{ACAD_REACTORS\n330\n10\n102\n}\n330\n10\n100\nAcDbMlineStyle\n  2\nStandard\n 70\n0\n  3\n\n 62\n256\n 51\n90.0\n 52\n90.0\n 71\n2\n 49\n0.5\n 62\n256\n  6\nBYLAYER\n 49\n-0.5\n 62\n256\n  6\nBYLAYER\n  0\nMLEADERSTYLE\n  5\n2C\n102\n{ACAD_REACTORS\n330\nF\n102\n}\n330\nF\n100\nAcDbMLeaderStyle\n179\n2\n170\n2\n171\n1\n172\n0\n 90\n2\n 40\n0.0\n 41\n0.0\n173\n1\n 91\n-1056964608\n 92\n-2\n290\n1\n 42\n2.0\n291\n1\n 43\n8.0\n  3\nStandard\n 44\n4.0\n300\n\n342\n29\n174\n1\n175\n1\n176\n0\n178\n1\n 93\n-1056964608\n 45\n4.0\n292\n0\n297\n0\n 46\n4.0\n 94\n-1056964608\n 47\n1.0\n 49\n1.0\n140\n1.0\n294\n1\n141\n0.0\n177\n0\n142\n1.0\n295\n0\n296\n0\n143\n3.75\n271\n0\n272\n9\n273\n9\n  0\nDICTIONARY\n  5\n2D\n330\nA\n100\nAcDbDictionary\n280\n1\n281\n1\n  3\nCREATED_BY_EZDXF\n350\n2E\n  3\nWRITTEN_BY_EZDXF\n350\n33\n  0\nDICTIONARYVAR\n  5\n2E\n330\n2D\n100\nDictionaryVariables\n280\n0\n  1\n1.4.3 @ 2026-11-16T05:22:11.339492+00:00\n  0\nDICTIONARYVAR\n  5\n33\n330\n2D\n100\nDictionaryVariables\n280\n0\n  1\n1.4.3 @ 2026-11-16T05:22:11.341602+00:00\n  0\nENDSEC\n  0\nEOF\n", "entityHead": [["  0", "LWPOLYLINE"], ["  5", "30"], ["330", "17"], ["100", "AcDbEntity"], ["  8", "CUT"], [" 62", "1"], ["420", "16711680"], ["100", "AcDbPolyline"], [" 90", "3"], [" 70", "1"]], "owner": "17", "maxHandle": 52, "mark": {"head": "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1024\n  9\n$ACADMAINTVER\n 70\n6\n  9\n$DWGCODEPAGE\n  3\nANSI_1252\n  9\n$LASTSAVEDBY\n  1\nezdxf\n  9\n$INSBASE\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$EXTMIN\n 10\n1e+20\n 20\n1e+20\n 30\n1e+20\n  9\n$EXTMAX\n 10\n-1e+20\n 20\n-1e+20\n 30\n-1e+20\n  9\n$LIMMIN\n 10\n0.0\n 20\n0.0\n  9\n$LIMMAX\n 10\n420.0\n 20\n297.0\n  9\n$ORTHOMODE\n 70\n0\n  9\n$REGENMODE\n 70\n1\n  9\n$FILLMODE\n 70\n1\n  9\n$QTEXTMODE\n 70\n0\n  9\n$MIRRTEXT\n 70\n1\n  9\n$LTSCALE\n 40\n1.0\n  9\n$ATTMODE\n 70\n1\n  9\n$TEXTSIZE\n 40\n2.5\n  9\n$TRACEWID\n 40\n1.0\n  9\n$TEXTSTYLE\n  7\nStandard\n  9\n$CLAYER\n  8\n0\n  9\n$CELTYPE\n  6\nByLayer\n  9\n$CECOLOR\n 62\n256\n  9\n$CELTSCALE\n 40\n1.0\n  9\n$DISPSILH\n 70\n0\n  9\n$DIMSCALE\n 40\n1.0\n  9\n$DIMASZ\n 40\n2.5\n  9\n$DIMEXO\n 40\n0.625\n  9\n$DIMDLI\n 40\n3.75\n  9\n$DIMRND\n 40\n0.0\n  9\n$DIMDLE\n 40\n0.0\n  9\n$DIMEXE\n 40\n1.25\n  9\n$DIMTP\n 40\n0.0\n  9\n$DIMTM\n 40\n0.0\n  9\n$DIMTXT\n 40\n2.5\n  9\n$DIMCEN\n 40\n2.5\n  9\n$DIMTSZ\n 40\n0.0\n  9\n$DIMTOL\n 70\n0\n  9\n$DIMLIM\n 70\n0\n  9\n$DIMTIH\n 70\n0\n  9\n$DIMTOH\n 70\n0\n  9\n$DIMSE1\n 70\n0\n  9\n$DIMSE2\n 70\n0\n  9\n$DIMTAD\n 70\n1\n  9\n$DIMZIN\n 70\n8\n  9\n$DIMBLK\n  1\n\n  9\n$DIMASO\n 70\n1\n  9\n$DIMSHO\n 70\n1\n  9\n$DIMPOST\n  1\n\n  9\n$DIMAPOST\n  1\n\n  9\n$DIMALT\n 70\n0\n  9\n$DIMALTD\n 70\n3\n  9\n$DIMALTF\n 40\n0.03937007874\n  9\n$DIMLFAC\n 40\n1.0\n  9\n$DIMTOFL\n 70\n1\n  9\n$DIMTVP\n 40\n0.0\n  9\n$DIMTIX\n 70\n0\n  9\n$DIMSOXD\n 70\n0\n  9\n$DIMSAH\n 70\n0\n  9\n$DIMBLK1\n  1\n\n  9\n$DIMBLK2\n  1\n\n  9\n$DIMSTYLE\n  2\nISO-25\n  9\n$DIMCLRD\n 70\n0\n  9\n$DIMCLRE\n 70\n0\n  9\n$DIMCLRT\n 70\n0\n  9\n$DIMTFAC\n 40\n1.0\n  9\n$DIMGAP\n 40\n0.625\n  9\n$DIMJUST\n 70\n0\n  9\n$DIMSD1\n 70\n0\n  9\n$DIMSD2\n 70\n0\n  9\n$DIMTOLJ\n 70\n0\n  9\n$DIMTZIN\n 70\n8\n  9\n$DIMALTZ\n 70\n0\n  9\n$DIMALTTZ\n 70\n0\n  9\n$DIMUPT\n 70\n0\n  9\n$DIMDEC\n 70\n2\n  9\n$DIMTDEC\n 70\n2\n  9\n$DIMALTU\n 70\n2\n  9\n$DIMALTTD\n 70\n3\n  9\n$DIMTXSTY\n  7\nStandard\n  9\n$DIMAUNIT\n 70\n0\n  9\n$DIMADEC\n 70\n0\n  9\n$DIMALTRND\n 40\n0.0\n  9\n$DIMAZIN\n 70\n0\n  9\n$DIMDSEP\n 70\n44\n  9\n$DIMATFIT\n 70\n3\n  9\n$DIMFRAC\n 70\n0\n  9\n$DIMLDRBLK\n  1\n\n  9\n$DIMLUNIT\n 70\n2\n  9\n$DIMLWD\n 70\n-2\n  9\n$DIMLWE\n 70\n-2\n  9\n$DIMTMOVE\n 70\n0\n  9\n$DIMFXL\n 40\n1.0\n  9\n$DIMFXLON\n 70\n0\n  9\n$DIMJOGANG\n 40\n0.785398163397\n  9\n$DIMTFILL\n 70\n0\n  9\n$DIMTFILLCLR\n 70\n0\n  9\n$DIMARCSYM\n 70\n0\n  9\n$DIMLTYPE\n  6\n\n  9\n$DIMLTEX1\n  6\n\n  9\n$DIMLTEX2\n  6\n\n  9\n$DIMTXTDIRECTION\n 70\n0\n  9\n$LUNITS\n 70\n2\n  9\n$LUPREC\n 70\n4\n  9\n$SKETCHINC\n 40\n1.0\n  9\n$FILLETRAD\n 40\n10.0\n  9\n$AUNITS\n 70\n0\n  9\n$AUPREC\n 70\n2\n  9\n$MENU\n  1\n.\n  9\n$ELEVATION\n 40\n0.0\n  9\n$PELEVATION\n 40\n0.0\n  9\n$THICKNESS\n 40\n0.0\n  9\n$LIMCHECK\n 70\n0\n  9\n$CHAMFERA\n 40\n0.0\n  9\n$CHAMFERB\n 40\n0.0\n  9\n$CHAMFERC\n 40\n0.0\n  9\n$CHAMFERD\n 40\n0.0\n  9\n$SKPOLY\n 70\n0\n  9\n$TDCREATE\n 40\n2461361.598738426\n  9\n$TDUCREATE\n 40\n2458532.153996898\n  9\n$TDUPDATE\n 40\n2461361.598738426\n  9\n$TDUUPDATE\n 40\n2458532.1544311\n  9\n$TDINDWG\n 40\n0.0\n  9\n$TDUSRTIMER\n 40\n0.0\n  9\n$USRTIMER\n 70\n1\n  9\n$ANGBASE\n 50\n0.0\n  9\n$ANGDIR\n 70\n0\n  9\n$PDMODE\n 70\n0\n  9\n$PDSIZE\n 40\n0.0\n  9\n$PLINEWID\n 40\n0.0\n  9\n$SPLFRAME\n 70\n0\n  9\n$SPLINETYPE\n 70\n6\n  9\n$SPLINESEGS\n 70\n8\n  9\n$HANDSEED\n  5\n@@HANDSEED@@\n  9\n$SURFTAB1\n 70\n6\n  9\n$SURFTAB2\n 70\n6\n  9\n$SURFTYPE\n 70\n6\n  9\n$SURFU\n 70\n6\n  9\n$SURFV\n 70\n6\n  9\n$UCSBASE\n  2\n\n  9\n$UCSNAME\n  2\n\n  9\n$UCSORG\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSXDIR\n 10\n1.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSYDIR\n 10\n0.0\n 20\n1.0\n 30\n0.0\n  9\n$UCSORTHOREF\n  2\n\n  9\n$UCSORTHOVIEW\n 70\n0\n  9\n$UCSORGTOP\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGBOTTOM\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGLEFT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGRIGHT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGFRONT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$UCSORGBACK\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSBASE\n  2\n\n  9\n$PUCSNAME\n  2\n\n  9\n$PUCSORG\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSXDIR\n 10\n1.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSYDIR\n 10\n0.0\n 20\n1.0\n 30\n0.0\n  9\n$PUCSORTHOREF\n  2\n\n  9\n$PUCSORTHOVIEW\n 70\n0\n  9\n$PUCSORGTOP\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGBOTTOM\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGLEFT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGRIGHT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGFRONT\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PUCSORGBACK\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$USERI1\n 70\n0\n  9\n$USERI2\n 70\n0\n  9\n$USERI3\n 70\n0\n  9\n$USERI4\n 70\n0\n  9\n$USERI5\n 70\n0\n  9\n$USERR1\n 40\n0.0\n  9\n$USERR2\n 40\n0.0\n  9\n$USERR3\n 40\n0.0\n  9\n$USERR4\n 40\n0.0\n  9\n$USERR5\n 40\n0.0\n  9\n$WORLDVIEW\n 70\n1\n  9\n$SHADEDGE\n 70\n3\n  9\n$SHADEDIF\n 70\n70\n  9\n$TILEMODE\n 70\n1\n  9\n$MAXACTVP\n 70\n64\n  9\n$PINSBASE\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  9\n$PLIMCHECK\n 70\n0\n  9\n$PEXTMIN\n 10\n1e+20\n 20\n1e+20\n 30\n1e+20\n  9\n$PEXTMAX\n 10\n-1e+20\n 20\n-1e+20\n 30\n-1e+20\n  9\n$PLIMMIN\n 10\n0.0\n 20\n0.0\n  9\n$PLIMMAX\n 10\n420.0\n 20\n297.0\n  9\n$UNITMODE\n 70\n0\n  9\n$VISRETAIN\n 70\n1\n  9\n$PLINEGEN\n 70\n0\n  9\n$PSLTSCALE\n 70\n1\n  9\n$TREEDEPTH\n 70\n3020\n  9\n$CMLSTYLE\n  2\nStandard\n  9\n$CMLJUST\n 70\n0\n  9\n$CMLSCALE\n 40\n20.0\n  9\n$PROXYGRAPHICS\n 70\n1\n  9\n$MEASUREMENT\n 70\n1\n  9\n$CELWEIGHT\n370\n-1\n  9\n$ENDCAPS\n280\n0\n  9\n$JOINSTYLE\n280\n0\n  9\n$LWDISPLAY\n290\n0\n  9\n$INSUNITS\n 70\n4\n  9\n$HYPERLINKBASE\n  1\n\n  9\n$STYLESHEET\n  1\n\n  9\n$XEDIT\n290\n1\n  9\n$CEPSNTYPE\n380\n0\n  9\n$PSTYLEMODE\n290\n1\n  9\n$FINGERPRINTGUID\n  2\n{F5535D8C-AC1E-4A7E-B054-F40C9725D4DB}\n  9\n$VERSIONGUID\n  2\n{E3653C3B-DB73-45E3-8189-98D666B18C6D}\n  9\n$EXTNAMES\n290\n1\n  9\n$PSVPSCALE\n 40\n0.0\n  9\n$OLESTARTUP\n290\n0\n  9\n$SORTENTS\n280\n127\n  9\n$INDEXCTL\n280\n0\n  9\n$HIDETEXT\n280\n1\n  9\n$XCLIPFRAME\n280\n1\n  9\n$HALOGAP\n280\n0\n  9\n$OBSCOLOR\n 70\n257\n  9\n$OBSLTYPE\n280\n0\n  9\n$INTERSECTIONDISPLAY\n280\n0\n  9\n$INTERSECTIONCOLOR\n 70\n257\n  9\n$DIMASSOC\n280\n2\n  9\n$PROJECTNAME\n  1\n\n  9\n$CAMERADISPLAY\n290\n0\n  9\n$LENSLENGTH\n 40\n50.0\n  9\n$CAMERAHEIGHT\n 40\n0.0\n  9\n$STEPSPERSEC\n 40\n24.0\n  9\n$STEPSIZE\n 40\n100.0\n  9\n$3DDWFPREC\n 40\n2.0\n  9\n$PSOLWIDTH\n 40\n0.005\n  9\n$PSOLHEIGHT\n 40\n0.08\n  9\n$LOFTANG1\n 40\n1.570796326795\n  9\n$LOFTANG2\n 40\n1.570796326795\n  9\n$LOFTMAG1\n 40\n0.0\n  9\n$LOFTMAG2\n 40\n0.0\n  9\n$LOFTPARAM\n 70\n7\n  9\n$LOFTNORMALS\n280\n1\n  9\n$LATITUDE\n 40\n37.795\n  9\n$LONGITUDE\n 40\n-122.394\n  9\n$NORTHDIRECTION\n 40\n0.0\n  9\n$TIMEZONE\n 70\n-8000\n  9\n$LIGHTGLYPHDISPLAY\n280\n1\n  9\n$TILEMODELIGHTSYNCH\n280\n1\n  9\n$CMATERIAL\n347\n20\n  9\n$SOLIDHIST\n280\n0\n  9\n$SHOWHIST\n280\n1\n  9\n$DWFFRAME\n280\n2\n  9\n$DGNFRAME\n280\n2\n  9\n$REALWORLDSCALE\n290\n1\n  9\n$INTERFERECOLOR\n 62\n256\n  9\n$CSHADOW\n280\n0\n  9\n$SHADOWPLANELOCATION\n 40\n0.0\n  0\nENDSEC\n  0\nSECTION\n  2\nCLASSES\n  0\nCLASS\n  1\nACDBDICTIONARYWDFLT\n  2\nAcDbDictionaryWithDefault\n  3\nObjectDBX Classes\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nSUN\n  2\nAcDbSun\n  3\nSCENEOE\n 90\n1153\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nVISUALSTYLE\n  2\nAcDbVisualStyle\n  3\nObjectDBX Classes\n 90\n4095\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nMATERIAL\n  2\nAcDbMaterial\n  3\nObjectDBX Classes\n 90\n1153\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nSCALE\n  2\nAcDbScale\n  3\nObjectDBX Classes\n 90\n1153\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nTABLESTYLE\n  2\nAcDbTableStyle\n  3\nObjectDBX Classes\n 90\n4095\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nMLEADERSTYLE\n  2\nAcDbMLeaderStyle\n  3\nACDB_MLEADERSTYLE_CLASS\n 90\n4095\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nDICTIONARYVAR\n  2\nAcDbDictionaryVar\n  3\nObjectDBX Classes\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nCELLSTYLEMAP\n  2\nAcDbCellStyleMap\n  3\nObjectDBX Classes\n 90\n1152\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nMENTALRAYRENDERSETTINGS\n  2\nAcDbMentalRayRenderSettings\n  3\nSCENEOE\n 90\n1024\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nACDBDETAILVIEWSTYLE\n  2\nAcDbDetailViewStyle\n  3\nObjectDBX Classes\n 90\n1025\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nACDBSECTIONVIEWSTYLE\n  2\nAcDbSectionViewStyle\n  3\nObjectDBX Classes\n 90\n1025\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nRASTERVARIABLES\n  2\nAcDbRasterVariables\n  3\nISM\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nLAYOUT\n  2\nAcDbLayout\n  3\nObjectDBX Classes\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nCLASS\n  1\nACDBPLACEHOLDER\n  2\nAcDbPlaceHolder\n  3\nObjectDBX Classes\n 90\n0\n 91\n0\n280\n0\n281\n0\n  0\nENDSEC\n  0\nSECTION\n  2\nTABLES\n  0\nTABLE\n  2\nVPORT\n  5\n8\n330\n0\n100\nAcDbSymbolTable\n 70\n1\n  0\nVPORT\n  5\n23\n330\n8\n100\nAcDbSymbolTableRecord\n100\nAcDbViewportTableRecord\n  2\n*Active\n 70\n0\n 10\n0.0\n 20\n0.0\n 11\n1.0\n 21\n1.0\n 12\n0.0\n 22\n0.0\n 13\n0.0\n 23\n0.0\n 14\n0.5\n 24\n0.5\n 15\n0.5\n 25\n0.5\n 16\n0.0\n 26\n0.0\n 36\n1.0\n 17\n0.0\n 27\n0.0\n 37\n0.0\n 40\n1000.0\n 41\n1.34\n 42\n50.0\n 43\n0.0\n 44\n0.0\n 50\n0.0\n 51\n0.0\n 71\n0\n 72\n1000\n 73\n1\n 74\n3\n 75\n0\n 76\n0\n 77\n0\n 78\n0\n281\n0\n 65\n0\n146\n0.0\n  0\nENDTAB\n  0\nTABLE\n  2\nLTYPE\n  5\n2\n330\n0\n100\nAcDbSymbolTable\n 70\n3\n  0\nLTYPE\n  5\n24\n330\n2\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\nByBlock\n 70\n0\n  3\n\n 72\n65\n 73\n0\n 40\n0.0\n  0\nLTYPE\n  5\n25\n330\n2\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\nByLayer\n 70\n0\n  3\n\n 72\n65\n 73\n0\n 40\n0.0\n  0\nLTYPE\n  5\n26\n330\n2\n100\nAcDbSymbolTableRecord\n100\nAcDbLinetypeTableRecord\n  2\nContinuous\n 70\n0\n  3\n\n 72\n65\n 73\n0\n 40\n0.0\n  0\nENDTAB\n  0\nTABLE\n  2\nLAYER\n  5\n1\n330\n0\n100\nAcDbSymbolTable\n 70\n4\n  0\nLAYER\n  5\n27\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\n0\n 70\n0\n 62\n7\n  6\nContinuous\n370\n-3\n390\n13\n347\n21\n  0\nLAYER\n  5\n28\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\nDefpoints\n 70\n0\n 62\n7\n  6\nContinuous\n290\n0\n370\n-3\n390\n13\n347\n21\n  0\nLAYER\n  5\n2F\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\nCUT\n 70\n0\n 62\n1\n420\n16711680\n  6\nContinuous\n370\n-3\n390\n13\n347\n21\n  0\nLAYER\n  5\n30\n330\n1\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n  2\nMARK\n 70\n0\n 62\n5\n420\n255\n  6\nContinuous\n370\n-3\n390\n13\n347\n21\n  0\nENDTAB\n  0\nTABLE\n  2\nSTYLE\n  5\n5\n330\n0\n100\nAcDbSymbolTable\n 70\n1\n  0\nSTYLE\n  5\n29\n330\n5\n100\nAcDbSymbolTableRecord\n100\nAcDbTextStyleTableRecord\n  2\nStandard\n 70\n0\n 40\n0.0\n 41\n1.0\n 50\n0.0\n 71\n0\n 42\n2.5\n  3\ntxt\n  4\n\n  0\nENDTAB\n  0\nTABLE\n  2\nVIEW\n  5\n7\n330\n0\n100\nAcDbSymbolTable\n 70\n0\n  0\nENDTAB\n  0\nTABLE\n  2\nUCS\n  5\n6\n330\n0\n100\nAcDbSymbolTable\n 70\n0\n  0\nENDTAB\n  0\nTABLE\n  2\nAPPID\n  5\n3\n330\n0\n100\nAcDbSymbolTable\n 70\n3\n  0\nAPPID\n  5\n2A\n330\n3\n100\nAcDbSymbolTableRecord\n100\nAcDbRegAppTableRecord\n  2\nACAD\n 70\n0\n  0\nAPPID\n  5\n33\n330\n3\n100\nAcDbSymbolTableRecord\n100\nAcDbRegAppTableRecord\n  2\nHATCHBACKGROUNDCOLOR\n 70\n0\n  0\nAPPID\n  5\n34\n330\n3\n100\nAcDbSymbolTableRecord\n100\nAcDbRegAppTableRecord\n  2\nEZDXF\n 70\n0\n  0\nENDTAB\n  0\nTABLE\n  2\nDIMSTYLE\n  5\n4\n330\n0\n100\nAcDbSymbolTable\n 70\n1\n100\nAcDbDimStyleTable\n  0\nDIMSTYLE\n105\n2B\n330\n4\n100\nAcDbSymbolTableRecord\n100\nAcDbDimStyleTableRecord\n  2\nStandard\n 70\n0\n 40\n1.0\n 41\n2.5\n 42\n0.625\n 43\n3.75\n 44\n1.25\n 45\n0.0\n 46\n0.0\n 47\n0.0\n 48\n0.0\n 49\n2.5\n140\n2.5\n141\n2.5\n142\n0.0\n143\n0.03937007874\n144\n1.0\n145\n0.0\n146\n1.0\n147\n0.625\n148\n0.0\n 69\n0\n 70\n0\n 71\n0\n 72\n0\n 73\n0\n 74\n0\n 75\n0\n 76\n0\n 77\n1\n 78\n8\n 79\n3\n170\n0\n171\n3\n172\n1\n173\n0\n174\n0\n175\n0\n176\n0\n177\n0\n178\n0\n179\n2\n271\n2\n272\n2\n273\n2\n274\n3\n275\n0\n276\n0\n277\n2\n278\n44\n279\n0\n280\n0\n281\n0\n282\n0\n283\n0\n284\n8\n285\n0\n286\n0\n288\n0\n289\n3\n290\n0\n371\n-2\n372\n-2\n  0\nENDTAB\n  0\nTABLE\n  2\nBLOCK_RECORD\n  5\n9\n330\n0\n100\nAcDbSymbolTable\n 70\n2\n  0\nBLOCK_RECORD\n  5\n17\n330\n9\n100\nAcDbSymbolTableRecord\n100\nAcDbBlockTableRecord\n  2\n*Model_Space\n340\n1A\n 70\n0\n280\n1\n281\n0\n  0\nBLOCK_RECORD\n  5\n1B\n330\n9\n100\nAcDbSymbolTableRecord\n100\nAcDbBlockTableRecord\n  2\n*Paper_Space\n340\n1E\n 70\n0\n280\n1\n281\n0\n  0\nENDTAB\n  0\nENDSEC\n  0\nSECTION\n  2\nBLOCKS\n  0\nBLOCK\n  5\n18\n330\n17\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockBegin\n  2\n*Model_Space\n 70\n0\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  3\n*Model_Space\n  1\n\n  0\nENDBLK\n  5\n19\n330\n17\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockEnd\n  0\nBLOCK\n  5\n1C\n330\n1B\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockBegin\n  2\n*Paper_Space\n 70\n0\n 10\n0.0\n 20\n0.0\n 30\n0.0\n  3\n*Paper_Space\n  1\n\n  0\nENDBLK\n  5\n1D\n330\n1B\n100\nAcDbEntity\n  8\n0\n100\nAcDbBlockEnd\n  0\nENDSEC\n  0\nSECTION\n  2\nENTITIES\n", "tail": "  0\nENDSEC\n  0\nSECTION\n  2\nOBJECTS\n  0\nDICTIONARY\n  5\nA\n330\n0\n100\nAcDbDictionary\n281\n1\n  3\nACAD_COLOR\n350\nB\n  3\nACAD_GROUP\n350\nC\n  3\nACAD_LAYOUT\n350\nD\n  3\nACAD_MATERIAL\n350\nE\n  3\nACAD_MLEADERSTYLE\n350\nF\n  3\nACAD_MLINESTYLE\n350\n10\n  3\nACAD_PLOTSETTINGS\n350\n11\n  3\nACAD_PLOTSTYLENAME\n350\n12\n  3\nACAD_SCALELIST\n350\n14\n  3\nACAD_TABLESTYLE\n350\n15\n  3\nACAD_VISUALSTYLE\n350\n16\n  3\nEZDXF_META\n350\n2D\n  0\nDICTIONARY\n  5\nB\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nDICTIONARY\n  5\nC\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nDICTIONARY\n  5\nD\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nModel\n350\n1A\n  3\nLayout1\n350\n1E\n  0\nDICTIONARY\n  5\nE\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nByBlock\n350\n1F\n  3\nByLayer\n350\n20\n  3\nGlobal\n350\n21\n  0\nDICTIONARY\n  5\nF\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nStandard\n350\n2C\n  0\nDICTIONARY\n  5\n10\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nStandard\n350\n22\n  0\nDICTIONARY\n  5\n11\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nACDBDICTIONARYWDFLT\n  5\n12\n330\nA\n100\nAcDbDictionary\n281\n1\n  3\nNormal\n350\n13\n100\nAcDbDictionaryWithDefault\n340\n13\n  0\nACDBPLACEHOLDER\n  5\n13\n330\n12\n  0\nDICTIONARY\n  5\n14\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nDICTIONARY\n  5\n15\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nDICTIONARY\n  5\n16\n330\nA\n100\nAcDbDictionary\n281\n1\n  0\nLAYOUT\n  5\n1A\n330\nD\n100\nAcDbPlotSettings\n  1\n\n  4\nA3\n  6\n\n 40\n7.5\n 41\n20.0\n 42\n7.5\n 43\n20.0\n 44\n420.0\n 45\n297.0\n 46\n0.0\n 47\n0.0\n 48\n0.0\n 49\n0.0\n140\n0.0\n141\n0.0\n142\n1.0\n143\n1.0\n 70\n1024\n 72\n1\n 73\n0\n 74\n5\n  7\n\n 75\n16\n 76\n0\n 77\n2\n 78\n300\n147\n1.0\n148\n0.0\n149\n0.0\n100\nAcDbLayout\n  1\nModel\n 70\n1\n 71\n0\n 10\n0.0\n 20\n0.0\n 11\n420.0\n 21\n297.0\n 12\n0.0\n 22\n0.0\n 32\n0.0\n 14\n1e+20\n 24\n1e+20\n 34\n1e+20\n 15\n-1e+20\n 25\n-1e+20\n 35\n-1e+20\n146\n0.0\n 13\n0.0\n 23\n0.0\n 33\n0.0\n 16\n1.0\n 26\n0.0\n 36\n0.0\n 17\n0.0\n 27\n1.0\n 37\n0.0\n 76\n1\n330\n17\n  0\nLAYOUT\n  5\n1E\n330\nD\n100\nAcDbPlotSettings\n  1\n\n  4\nA3\n  6\n\n 40\n7.5\n 41\n20.0\n 42\n7.5\n 43\n20.0\n 44\n420.0\n 45\n297.0\n 46\n0.0\n 47\n0.0\n 48\n0.0\n 49\n0.0\n140\n0.0\n141\n0.0\n142\n1.0\n143\n1.0\n 70\n0\n 72\n1\n 73\n0\n 74\n5\n  7\n\n 75\n16\n 76\n0\n 77\n2\n 78\n300\n147\n1.0\n148\n0.0\n149\n0.0\n100\nAcDbLayout\n  1\nLayout1\n 70\n1\n 71\n1\n 10\n0.0\n 20\n0.0\n 11\n420.0\n 21\n297.0\n 12\n0.0\n 22\n0.0\n 32\n0.0\n 14\n1e+20\n 24\n1e+20\n 34\n1e+20\n 15\n-1e+20\n 25\n-1e+20\n 35\n-1e+20\n146\n0.0\n 13\n0.0\n 23\n0.0\n 33\n0.0\n 16\n1.0\n 26\n0.0\n 36\n0.0\n 17\n0.0\n 27\n1.0\n 37\n0.0\n 76\n1\n330\n1B\n  0\nMATERIAL\n  5\n1F\n102\n{ACAD_REACTORS\n330\nE\n102\n}\n330\nE\n100\nAcDbMaterial\n  1\nByBlock\n  2\n\n 70\n0\n 40\n1.0\n 71\n1\n 41\n1.0\n 91\n-1023410177\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 44\n0.5\n 73\n0\n 45\n1.0\n 46\n1.0\n 77\n1\n  4\n\n 78\n1\n 79\n1\n170\n1\n 48\n1.0\n171\n1\n  6\n\n172\n1\n173\n1\n174\n1\n140\n1.0\n141\n1.0\n175\n1\n  7\n\n176\n1\n177\n1\n178\n1\n143\n1.0\n179\n1\n  8\n\n270\n1\n271\n1\n272\n1\n145\n1.0\n146\n1.0\n273\n1\n  9\n\n274\n1\n275\n1\n276\n1\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 94\n63\n  0\nMATERIAL\n  5\n20\n102\n{ACAD_REACTORS\n330\nE\n102\n}\n330\nE\n100\nAcDbMaterial\n  1\nByLayer\n  2\n\n 70\n0\n 40\n1.0\n 71\n1\n 41\n1.0\n 91\n-1023410177\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 44\n0.5\n 73\n0\n 45\n1.0\n 46\n1.0\n 77\n1\n  4\n\n 78\n1\n 79\n1\n170\n1\n 48\n1.0\n171\n1\n  6\n\n172\n1\n173\n1\n174\n1\n140\n1.0\n141\n1.0\n175\n1\n  7\n\n176\n1\n177\n1\n178\n1\n143\n1.0\n179\n1\n  8\n\n270\n1\n271\n1\n272\n1\n145\n1.0\n146\n1.0\n273\n1\n  9\n\n274\n1\n275\n1\n276\n1\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 94\n63\n  0\nMATERIAL\n  5\n21\n102\n{ACAD_REACTORS\n330\nE\n102\n}\n330\nE\n100\nAcDbMaterial\n  1\nGlobal\n  2\n\n 70\n0\n 40\n1.0\n 71\n1\n 41\n1.0\n 91\n-1023410177\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 44\n0.5\n 73\n0\n 45\n1.0\n 46\n1.0\n 77\n1\n  4\n\n 78\n1\n 79\n1\n170\n1\n 48\n1.0\n171\n1\n  6\n\n172\n1\n173\n1\n174\n1\n140\n1.0\n141\n1.0\n175\n1\n  7\n\n176\n1\n177\n1\n178\n1\n143\n1.0\n179\n1\n  8\n\n270\n1\n271\n1\n272\n1\n145\n1.0\n146\n1.0\n273\n1\n  9\n\n274\n1\n275\n1\n276\n1\n 42\n1.0\n 72\n1\n  3\n\n 73\n1\n 74\n1\n 75\n1\n 94\n63\n  0\nMLINESTYLE\n  5\n22\n102\n{ACAD_REACTORS\n330\n10\n102\n}\n330\n10\n100\nAcDbMlineStyle\n  2\nStandard\n 70\n0\n  3\n\n 62\n256\n 51\n90.0\n 52\n90.0\n 71\n2\n 49\n0.5\n 62\n256\n  6\nBYLAYER\n 49\n-0.5\n 62\n256\n  6\nBYLAYER\n  0\nMLEADERSTYLE\n  5\n2C\n102\n{ACAD_REACTORS\n330\nF\n102\n}\n330\nF\n100\nAcDbMLeaderStyle\n179\n2\n170\n2\n171\n1\n172\n0\n 90\n2\n 40\n0.0\n 41\n0.0\n173\n1\n 91\n-1056964608\n 92\n-2\n290\n1\n 42\n2.0\n291\n1\n 43\n8.0\n  3\nStandard\n 44\n4.0\n300\n\n342\n29\n174\n1\n175\n1\n176\n0\n178\n1\n 93\n-1056964608\n 45\n4.0\n292\n0\n297\n0\n 46\n4.0\n 94\n-1056964608\n 47\n1.0\n 49\n1.0\n140\n1.0\n294\n1\n141\n0.0\n177\n0\n142\n1.0\n295\n0\n296\n0\n143\n3.75\n271\n0\n272\n9\n273\n9\n  0\nDICTIONARY\n  5\n2D\n330\nA\n100\nAcDbDictionary\n280\n1\n281\n1\n  3\nCREATED_BY_EZDXF\n350\n2E\n  3\nWRITTEN_BY_EZDXF\n350\n35\n  0\nDICTIONARYVAR\n  5\n2E\n330\n2D\n100\nDictionaryVariables\n280\n0\n  1\n1.4.3 @ 2026-11-16T05:22:11.354913+00:00\n  0\nDICTIONARYVAR\n  5\n35\n330\n2D\n100\nDictionaryVariables\n280\n0\n  1\n1.4.3 @ 2026-11-16T05:22:11.356416+00:00\n  0\nENDSEC\n  0\nEOF\n", "entityHead": [["  0", "LWPOLYLINE"], ["  5", "31"], ["330", "17"], ["100", "AcDbEntity"], ["  8", "CUT"], [" 62", "1"], ["420", "16711680"], ["100", "AcDbPolyline"], [" 90", "3"], [" 70", "1"]], "owner": "17", "maxHandle": 54, "markEntityHead": [["  0", "LWPOLYLINE"], ["  5", "32"], ["330", "17"], ["100", "AcDbEntity"], ["  8", "MARK"], [" 62", "5"], ["420", "255"], ["100", "AcDbPolyline"], [" 90", "2"], [" 70", "0"]]}, "ezdxfVersion": "1.4.3"};
+if (typeof module !== "undefined") module.exports = UV_DXF_TEMPLATE;
+
+</script>
+<script>
+/* ---- uv-outline-core.js ---- */
+// UV印刷物の外周カット用 DXF を作る処理本体。DOM に依存しない。
+//
+// ブラウザでは <script src> で読み込み（file:// で動かすため ES Modules は使わない）、
+// node では require() してテストする。
+//
+// 座標規約（全段で統一）:
+//   画素 (i, j) は正方形 [i, i+1] x [j, j+1]、画素中心は (i+0.5, j+0.5)。
+//   画像座標は Y 下向き、DXF 座標は Y 上向き・mm・キャンバス左下が (0, 0)。
+(function (root) {
+  "use strict";
+
+  var INF = 1e20;
+
+  // ------------------------------------------------------------ リサンプル
+
+  // 被覆率マスク（0/1）を三角フィルタで分離型リサイズし、0.5 でしきい値を取る。
+  // 拡大は双線形、縮小は面積平均に近くなる。RGBA ではなく判定済みのマスクを補間するのは、
+  // しきい値すれすれのアンチエイリアス画素が作業解像度によって残ったり消えたりしないため。
+  // 拡大時は最近傍（元画素の正方形そのもの）との和集合を取る。双線形だけだと1画素幅の斜めの
+  // 細部が削れ、印刷される画素の上を切ってしまう。和集合なら元画素は必ず残り、階段の凹みだけ埋まる。
+  function resampleMask(mask, w, h, nw, nh) {
+    if (nw === w && nh === h) return mask.slice();
+    var src = new Float32Array(w * h);
+    for (var i = 0; i < w * h; i++) src[i] = mask[i];
+    var tmp = resample1D(src, w, h, nw, true);      // 横方向: w -> nw
+    var out = resample1D(tmp, nw, h, nh, false);     // 縦方向: h -> nh
+    var res = new Uint8Array(nw * nh);
+    for (var k = 0; k < nw * nh; k++) res[k] = out[k] >= 0.5 ? 1 : 0;
+    if (nw >= w && nh >= h) {
+      for (var y = 0; y < nh; y++) {
+        var sy = Math.min(h - 1, Math.floor((y + 0.5) * h / nh));
+        for (var x = 0; x < nw; x++) {
+          if (mask[sy * w + Math.min(w - 1, Math.floor((x + 0.5) * w / nw))]) res[y * nw + x] = 1;
+        }
+      }
+    }
+    return res;
+  }
+
+  function resample1D(src, w, h, n, horizontal) {
+    var len = horizontal ? w : h;
+    var scale = n / len;
+    var support = scale < 1 ? 1 / scale : 1;
+    var ow = horizontal ? n : w;
+    var out = new Float32Array(horizontal ? n * h : w * n);
+    var other = horizontal ? h : w;
+    for (var o = 0; o < n; o++) {
+      var center = (o + 0.5) / scale;
+      var lo = Math.max(0, Math.floor(center - support)), hi = Math.min(len - 1, Math.ceil(center + support));
+      var idx = [], wts = [], sum = 0;
+      for (var s = lo; s <= hi; s++) {
+        var wt = 1 - Math.abs((s + 0.5 - center) / support);
+        if (wt > 0) { idx.push(s); wts.push(wt); sum += wt; }
+      }
+      if (sum === 0) { idx = [Math.min(len - 1, Math.max(0, Math.floor(center)))]; wts = [1]; sum = 1; }
+      for (var t = 0; t < other; t++) {
+        var v = 0;
+        for (var q = 0; q < idx.length; q++) {
+          v += src[horizontal ? t * w + idx[q] : idx[q] * w + t] * wts[q];
+        }
+        out[horizontal ? t * ow + o : o * ow + t] = v / sum;
+      }
+    }
+    return out;
+  }
+
+  // 作業解像度を決める。小さい画像は拡大して輪郭の階段を細かくし、
+  // 大きい画像はパディング込みの総画素数が上限に収まるよう縮小する。
+  function chooseWorkSize(w, h, canvasWidthMm, opts) {
+    var targetPxPerMm = opts.targetPxPerMm || 10;
+    var maxPixels = opts.maxPixels || 12e6;
+    var marginMm = opts.marginMm || 0;
+    var pxPerMm = w / canvasWidthMm;
+    var s = Math.max(1, Math.min(8, targetPxPerMm / pxPerMm));
+    for (var iter = 0; iter < 20; iter++) {
+      var ww = Math.max(1, Math.round(w * s)), hh = Math.max(1, Math.round(h * s));
+      var pad = Math.ceil(marginMm * ww / canvasWidthMm) + 3;
+      if ((ww + 2 * pad) * (hh + 2 * pad) <= maxPixels) return { w: ww, h: hh, scale: s };
+      s *= 0.9 * Math.sqrt(maxPixels / ((ww + 2 * pad) * (hh + 2 * pad)));
+    }
+    return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)), scale: s };
+  }
+
+  // ------------------------------------------------------------ シルエット
+
+  function alphaFraction(rgba) {
+    var n = rgba.length / 4, c = 0;
+    for (var i = 0; i < n; i++) if (rgba[i * 4 + 3] < 255) c++;
+    return c / n;
+  }
+
+  // 縁 border px の色を 5bit/ch に量子化し、最頻ビンの平均色を背景色とみなす
+  // （laser.detect_background と同じ「縁で最も多い色が背景」という考え方）。
+  function detectBackground(rgba, w, h, border) {
+    border = border || 2;
+    var bins = new Map();
+    function add(x, y) {
+      var i = (y * w + x) * 4;
+      var key = ((rgba[i] >> 3) << 10) | ((rgba[i + 1] >> 3) << 5) | (rgba[i + 2] >> 3);
+      var e = bins.get(key);
+      if (!e) { e = [0, 0, 0, 0]; bins.set(key, e); }
+      e[0]++; e[1] += rgba[i]; e[2] += rgba[i + 1]; e[3] += rgba[i + 2];
+    }
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        if (y < border || y >= h - border || x < border || x >= w - border) add(x, y);
+      }
+    }
+    var best = null;
+    bins.forEach(function (e) { if (!best || e[0] > best[0]) best = e; });
+    return [Math.round(best[1] / best[0]), Math.round(best[2] / best[0]), Math.round(best[3] / best[0])];
+  }
+
+  // 被写体マスク (1 = 被写体)。膨張前に小さな成分は消さない（フチで本体に繋がる絵柄まで消えるため）。
+  function buildMask(rgba, w, h, o) {
+    var method = o.method || "auto";
+    if (method === "auto") method = alphaFraction(rgba) > 0.001 ? "alpha" : "color";
+    var alphaThr = o.alphaThreshold != null ? o.alphaThreshold : 128;
+    var bg = o.bgColor || detectBackground(rgba, w, h);
+    var tol2 = Math.pow(o.colorTol != null ? o.colorTol : 32, 2);
+    var mask = new Uint8Array(w * h);
+    for (var i = 0; i < w * h; i++) {
+      var a = rgba[i * 4 + 3];
+      if (method === "alpha") {
+        mask[i] = a > alphaThr ? 1 : 0;
+      } else {
+        if (a <= alphaThr) continue;  // 透明部分は背景
+        var dr = rgba[i * 4] - bg[0], dg = rgba[i * 4 + 1] - bg[1], db = rgba[i * 4 + 2] - bg[2];
+        mask[i] = dr * dr + dg * dg + db * db > tol2 ? 1 : 0;
+      }
+    }
+    return { mask: mask, method: method, bgColor: bg };
+  }
+
+  // パディングを付け、縁から到達できない背景（内側の穴）を埋める。
+  // 被写体は8近傍で連結とみなすので、背景は4近傍で辿る。
+  function padAndFill(mask, w, h, pad) {
+    var W = w + 2 * pad, H = h + 2 * pad;
+    var m = new Uint8Array(W * H);
+    for (var y = 0; y < h; y++) m.set(mask.subarray(y * w, y * w + w), (y + pad) * W + pad);
+    var seen = new Uint8Array(W * H);
+    var stack = new Int32Array(W * H);
+    var sp = 0;
+    stack[sp++] = 0; seen[0] = 1;
+    while (sp > 0) {
+      var p = stack[--sp];
+      var x = p % W, yy = (p - x) / W;
+      var nb = [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, yy > 0 ? p - W : -1, yy < H - 1 ? p + W : -1];
+      for (var k = 0; k < 4; k++) {
+        var q = nb[k];
+        if (q >= 0 && !seen[q] && !m[q]) { seen[q] = 1; stack[sp++] = q; }
+      }
+    }
+    var filled = new Uint8Array(W * H);
+    for (var i = 0; i < W * H; i++) filled[i] = seen[i] ? 0 : 1;
+    return { filled: filled, W: W, H: H };
+  }
+
+  // ------------------------------------------------------------ 距離場
+
+  // Felzenszwalb & Huttenlocher の線形時間 EDT。src が 1 の画素中心までの「二乗」距離を返す。
+  function edtSquared(src, W, H) {
+    var d = new Float32Array(W * H);
+    for (var i = 0; i < W * H; i++) d[i] = src[i] ? 0 : INF;
+    var n = Math.max(W, H);
+    var f = new Float64Array(n), out = new Float64Array(n), z = new Float64Array(n + 1);
+    var v = new Int32Array(n);
+    for (var x = 0; x < W; x++) {
+      for (var y = 0; y < H; y++) f[y] = d[y * W + x];
+      edt1d(f, H, out, v, z);
+      for (y = 0; y < H; y++) d[y * W + x] = out[y];
+    }
+    for (y = 0; y < H; y++) {
+      for (x = 0; x < W; x++) f[x] = d[y * W + x];
+      edt1d(f, W, out, v, z);
+      for (x = 0; x < W; x++) d[y * W + x] = out[x];
+    }
+    return d;
+  }
+
+  function edt1d(f, n, d, v, z) {
+    var k = 0;
+    v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (var q = 1; q < n; q++) {
+      var s;
+      for (;;) {
+        var p = v[k];
+        s = ((f[q] + q * q) - (f[p] + p * p)) / (2 * q - 2 * p);
+        if (s <= z[k] && k > 0) k--; else break;
+      }
+      if (s <= z[k]) { v[0] = q; z[0] = -INF; z[1] = INF; k = 0; continue; }
+      k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+    }
+    k = 0;
+    for (q = 0; q < n; q++) {
+      while (z[k + 1] < q) k++;
+      var dq = q - v[k];
+      d[q] = dq * dq + f[v[k]];
+    }
+  }
+
+  // ------------------------------------------------------------ 等値線
+
+  // 画素中心でサンプルした場 field の、値 < level を「内側」とする等値線を閉ループで返す。
+  // 値がちょうど level の点は外側に倒す。saddle はセル中心（4隅の平均）で接続を決める。
+  // 外周 1px が必ず外側になっていること（呼び出し側でパディングする）。
+  function marchingSquares(field, W, H, level) {
+    var adj = new Map();
+    var pos = new Map();
+    function edgePoint(id) {
+      if (pos.has(id)) return;
+      var cell = id >> 1, x = cell % W, y = (cell - x) / W;
+      var a = field[y * W + x], b, px, py;
+      if ((id & 1) === 0) {  // 横の辺 (x,y)-(x+1,y)
+        b = field[y * W + x + 1];
+        px = x + (level - a) / (b - a); py = y;
+      } else {               // 縦の辺 (x,y)-(x,y+1)
+        b = field[(y + 1) * W + x];
+        px = x; py = y + (level - a) / (b - a);
+      }
+      pos.set(id, [px + 0.5, py + 0.5]);  // ノード (x,y) は画素中心 (x+0.5, y+0.5)
+    }
+    function link(e1, e2) {
+      edgePoint(e1); edgePoint(e2);
+      var l1 = adj.get(e1); if (!l1) adj.set(e1, l1 = []); l1.push(e2);
+      var l2 = adj.get(e2); if (!l2) adj.set(e2, l2 = []); l2.push(e1);
+    }
+    for (var y = 0; y < H - 1; y++) {
+      for (var x = 0; x < W - 1; x++) {
+        var i = y * W + x;
+        var vtl = field[i], vtr = field[i + 1], vbr = field[i + W + 1], vbl = field[i + W];
+        var c = (vtl < level ? 8 : 0) | (vtr < level ? 4 : 0) | (vbr < level ? 2 : 0) | (vbl < level ? 1 : 0);
+        if (c === 0 || c === 15) continue;
+        var T = 2 * i, B = 2 * (i + W), L = 2 * i + 1, R = 2 * (i + 1) + 1;
+        switch (c) {
+          case 1: case 14: link(L, B); break;
+          case 2: case 13: link(B, R); break;
+          case 3: case 12: link(L, R); break;
+          case 4: case 11: link(T, R); break;
+          case 6: case 9: link(T, B); break;
+          case 7: case 8: link(L, T); break;
+          case 5: case 10: {
+            var centerIn = (vtl + vtr + vbr + vbl) / 4 < level;
+            // c=5: tr と bl が内側。中心が内側なら tr と bl を繋ぐ側（T-L と B-R を切り離す）
+            if ((c === 5) === centerIn) { link(T, L); link(B, R); } else { link(T, R); link(L, B); }
+            break;
+          }
+        }
+      }
+    }
+    var loops = [], visited = new Set();
+    adj.forEach(function (_, start) {
+      if (visited.has(start)) return;
+      var loop = [], prev = -1, cur = start;
+      for (;;) {
+        visited.add(cur);
+        loop.push(pos.get(cur));
+        var nb = adj.get(cur);
+        var next = nb[0] !== prev ? nb[0] : nb[1];
+        prev = cur; cur = next;
+        if (cur === start || cur === undefined || visited.has(cur)) break;
+      }
+      if (loop.length >= 3) loops.push(loop);
+    });
+    return loops;
+  }
+
+  // ------------------------------------------------------------ 幾何ユーティリティ
+
+  function signedArea(p) {
+    var s = 0;
+    for (var i = 0, n = p.length; i < n; i++) {
+      var a = p[i], b = p[(i + 1) % n];
+      s += a[0] * b[1] - b[0] * a[1];
+    }
+    return s / 2;
+  }
+
+  function pointInPolygon(pt, poly) {
+    var x = pt[0], y = pt[1], inside = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  function distPointSeg(p, a, b) {
+    var dx = b[0] - a[0], dy = b[1] - a[1];
+    var L2 = dx * dx + dy * dy;
+    var t = L2 > 0 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    var ex = a[0] + t * dx - p[0], ey = a[1] + t * dy - p[1];
+    return Math.sqrt(ex * ex + ey * ey);
+  }
+
+  // 閉ループの Douglas-Peucker。ループ上で最も離れた2点で2本の鎖に分けて単純化する。
+  function simplifyClosed(p, tol) {
+    var n = p.length;
+    if (n < 4 || tol <= 0) return p.slice();
+    var far = 0, best = -1;
+    for (var i = 1; i < n; i++) {
+      var dx = p[i][0] - p[0][0], dy = p[i][1] - p[0][1], d = dx * dx + dy * dy;
+      if (d > best) { best = d; far = i; }
+    }
+    var keep = new Uint8Array(n);
+    keep[0] = 1; keep[far] = 1;
+    dpChain(p, 0, far, tol, keep);
+    dpChain(p, far, n, tol, keep);  // n は 0 番の点を表す
+    var out = [];
+    for (i = 0; i < n; i++) if (keep[i]) out.push(p[i]);
+    return out;
+  }
+
+  function dpChain(p, i0, i1, tol, keep) {
+    var n = p.length, stack = [[i0, i1]];
+    while (stack.length) {
+      var seg = stack.pop(), a = seg[0], b = seg[1];
+      var pa = p[a % n], pb = p[b % n], idx = -1, dmax = tol;
+      for (var k = a + 1; k < b; k++) {
+        var d = distPointSeg(p[k % n], pa, pb);
+        if (d > dmax) { dmax = d; idx = k; }
+      }
+      if (idx >= 0) { keep[idx % n] = 1; stack.push([a, idx], [idx, b]); }
+    }
+  }
+
+  // 長さゼロの辺と、同じ点へ往復する突起（laser.remove_spikes と同じ判定）を除く。
+  // 一直線上の中間点も落とす（同じ線を重ねて焼く共線重複の芽を摘む）。
+  function cleanLoop(p, eps) {
+    var q = p.slice(), changed = true;
+    while (changed && q.length >= 3) {
+      changed = false;
+      for (var i = 0; i < q.length && q.length >= 3; i++) {
+        var n = q.length, a = q[(i + n - 1) % n], b = q[i], c = q[(i + 1) % n];
+        var abx = b[0] - a[0], aby = b[1] - a[1], bcx = c[0] - b[0], bcy = c[1] - b[1];
+        var lab = Math.hypot(abx, aby), lbc = Math.hypot(bcx, bcy);
+        var cross = abx * bcy - aby * bcx, dot = abx * bcx + aby * bcy;
+        var zeroEdge = lab <= eps;
+        var spike = Math.hypot(c[0] - a[0], c[1] - a[1]) <= eps;
+        var collinear = lab > 0 && lbc > 0 && Math.abs(cross) <= eps * Math.max(lab, lbc);
+        if (zeroEdge || spike || (collinear && dot > 0)) {
+          q.splice(i, 1); changed = true; i--;
+        } else if (collinear && dot < 0) {
+          q.splice(i, 1); changed = true; i--;  // 折り返し（幅ゼロの突起）
+        }
+      }
+    }
+    return q;
+  }
+
+  function roundLoop(p, decimals) {
+    var f = Math.pow(10, decimals);
+    return p.map(function (v) { return [Math.round(v[0] * f) / f, Math.round(v[1] * f) / f]; });
+  }
+
+  // 辺を一様グリッドに登録する。cellSize より長い辺は通過する全セルに入れる。
+  function buildSegGrid(loops, cellSize, expand) {
+    var grid = new Map(), segs = [];
+    loops.forEach(function (p, li) {
+      for (var i = 0; i < p.length; i++) {
+        var a = p[i], b = p[(i + 1) % p.length];
+        var sid = segs.length;
+        segs.push({ loop: li, idx: i, a: a, b: b });
+        var x0 = Math.floor((Math.min(a[0], b[0]) - expand) / cellSize), x1 = Math.floor((Math.max(a[0], b[0]) + expand) / cellSize);
+        var y0 = Math.floor((Math.min(a[1], b[1]) - expand) / cellSize), y1 = Math.floor((Math.max(a[1], b[1]) + expand) / cellSize);
+        for (var gx = x0; gx <= x1; gx++) {
+          for (var gy = y0; gy <= y1; gy++) {
+            var key = gx + "," + gy, cell = grid.get(key);
+            if (!cell) grid.set(key, cell = []);
+            cell.push(sid);
+          }
+        }
+      }
+    });
+    return { grid: grid, segs: segs };
+  }
+
+  function forEachCandidatePair(sg, fn) {
+    var seen = new Set();
+    sg.grid.forEach(function (cell) {
+      for (var i = 0; i < cell.length; i++) {
+        for (var j = i + 1; j < cell.length; j++) {
+          var s = cell[i] < cell[j] ? cell[i] : cell[j], t = cell[i] < cell[j] ? cell[j] : cell[i];
+          var key = s * 4294967296 + t;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          fn(sg.segs[s], sg.segs[t]);
+        }
+      }
+    });
+  }
+
+  function orient(a, b, c) { return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); }
+  function onSeg(a, b, p, eps) {
+    return Math.min(a[0], b[0]) - eps <= p[0] && p[0] <= Math.max(a[0], b[0]) + eps &&
+           Math.min(a[1], b[1]) - eps <= p[1] && p[1] <= Math.max(a[1], b[1]) + eps;
+  }
+
+  // 2辺が交差・接触・共線で重なっていれば true。端点を共有する隣接辺どうしは呼ばない。
+  function segmentsTouch(a, b, c, d, eps) {
+    var d1 = orient(c, d, a), d2 = orient(c, d, b), d3 = orient(a, b, c), d4 = orient(a, b, d);
+    var la = Math.hypot(b[0] - a[0], b[1] - a[1]), lc = Math.hypot(d[0] - c[0], d[1] - c[1]);
+    var e1 = eps * lc, e2 = eps * la;
+    if (((d1 > e1 && d2 < -e1) || (d1 < -e1 && d2 > e1)) && ((d3 > e2 && d4 < -e2) || (d3 < -e2 && d4 > e2))) return true;
+    if (Math.abs(d1) <= e1 && onSeg(c, d, a, eps)) return true;
+    if (Math.abs(d2) <= e1 && onSeg(c, d, b, eps)) return true;
+    if (Math.abs(d3) <= e2 && onSeg(a, b, c, eps)) return true;
+    if (Math.abs(d4) <= e2 && onSeg(a, b, d, eps)) return true;
+    return false;
+  }
+
+  function segSegDist(a, b, c, d) {
+    if (segmentsTouch(a, b, c, d, 0)) return 0;
+    return Math.min(distPointSeg(a, c, d), distPointSeg(b, c, d), distPointSeg(c, a, b), distPointSeg(d, a, b));
+  }
+
+  // 最終点列の全辺検査（上限で打ち切らない）。交差・接触・共線重複を1件ずつ返す。
+  function findIntersections(loops, eps) {
+    var total = 0, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    loops.forEach(function (p) {
+      total += p.length;
+      p.forEach(function (v) {
+        if (v[0] < minX) minX = v[0]; if (v[0] > maxX) maxX = v[0];
+        if (v[1] < minY) minY = v[1]; if (v[1] > maxY) maxY = v[1];
+      });
+    });
+    if (total === 0) return [];
+    var cell = Math.max((maxX - minX), (maxY - minY)) / Math.max(1, Math.sqrt(total)) * 2 || 1;
+    var sg = buildSegGrid(loops, cell, eps), hits = [];
+    forEachCandidatePair(sg, function (s, t) {
+      if (s.loop === t.loop) {
+        var n = loops[s.loop].length, di = Math.abs(s.idx - t.idx);
+        if (di === 1 || di === n - 1) return;  // 隣接辺は端点を共有するのが正常
+      }
+      if (segmentsTouch(s.a, s.b, t.a, t.b, eps)) {
+        hits.push({ loops: [s.loop, t.loop], at: [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2] });
+      }
+    });
+    return hits;
+  }
+
+  // 同じループ上で周長に沿って離れているのに直線距離が minGap 未満の箇所（深い切れ込み）と、
+  // 別ループどうしが minGap 未満まで近づく箇所を探す。凹角の付け根は周長が近いので拾わない。
+  function findNarrowGaps(loops, minGap) {
+    if (!(minGap > 0)) return [];
+    var cum = loops.map(function (p) {
+      var c = [0];
+      for (var i = 0; i < p.length; i++) {
+        var a = p[i], b = p[(i + 1) % p.length];
+        c.push(c[i] + Math.hypot(b[0] - a[0], b[1] - a[1]));
+      }
+      return c;
+    });
+    var sg = buildSegGrid(loops, Math.max(minGap, 0.5), minGap), found = [];
+    forEachCandidatePair(sg, function (s, t) {
+      var d = segSegDist(s.a, s.b, t.a, t.b);
+      if (d >= minGap) return;
+      if (s.loop === t.loop) {
+        var c = cum[s.loop], per = c[c.length - 1];
+        // 2辺の間の、周に沿った最短距離（辺の内側どうし）
+        var lo = Math.min(s.idx, t.idx), hi = Math.max(s.idx, t.idx);
+        var along = Math.min(c[hi] - c[lo + 1], per - (c[hi + 1] - c[lo]));
+        if (along < 5 * minGap) return;
+      }
+      found.push({ loops: [s.loop, t.loop], dist: d, at: [(s.a[0] + s.b[0] + t.a[0] + t.b[0]) / 4, (s.a[1] + s.b[1] + t.a[1] + t.b[1]) / 4] });
+    });
+    // 近い報告はまとめる
+    var merged = [];
+    found.sort(function (a, b) { return a.dist - b.dist; });
+    found.forEach(function (f) {
+      if (!merged.some(function (m) { return Math.hypot(m.at[0] - f.at[0], m.at[1] - f.at[1]) < 3 * minGap; })) merged.push(f);
+    });
+    return merged;
+  }
+
+  // ループ群を偶奇規則で塗る（画素中心でサンプル）。座標は作業グリッドの px。
+  function rasterize(loops, W, H) {
+    var m = new Uint8Array(W * H);
+    for (var y = 0; y < H; y++) {
+      var yc = y + 0.5, xs = [];
+      loops.forEach(function (p) {
+        for (var i = 0, n = p.length; i < n; i++) {
+          var a = p[i], b = p[(i + 1) % n];
+          if ((a[1] > yc) !== (b[1] > yc)) xs.push(a[0] + (yc - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
+        }
+      });
+      xs.sort(function (a, b) { return a - b; });
+      for (var k = 0; k + 1 < xs.length; k += 2) {
+        var x0 = Math.max(0, Math.ceil(xs[k] - 0.5)), x1 = Math.min(W - 1, Math.floor(xs[k + 1] - 0.5));
+        for (var x = x0; x <= x1; x++) m[y * W + x] = 1;
+      }
+    }
+    return m;
+  }
+
+  // 8近傍の連結成分のうち面積 minPx 未満のものを mask から消し、消した成分の重心(px)を返す。
+  function removeSmallComponents(mask, W, H, minPx) {
+    var lab = new Int32Array(W * H), removed = [], comp = [], stack = [];
+    for (var i = 0; i < W * H; i++) {
+      if (!mask[i] || lab[i]) continue;
+      lab[i] = 1; stack.push(i); comp.length = 0;
+      while (stack.length) {
+        var p = stack.pop(), x = p % W, y = (p - x) / W;
+        comp.push(p);
+        for (var dy = -1; dy <= 1; dy++) {
+          for (var dx = -1; dx <= 1; dx++) {
+            var xx = x + dx, yy = y + dy;
+            if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+            var q = yy * W + xx;
+            if (mask[q] && !lab[q]) { lab[q] = 1; stack.push(q); }
+          }
+        }
+      }
+      if (comp.length < minPx) {
+        var sx = 0, sy = 0;
+        for (var k = 0; k < comp.length; k++) {
+          mask[comp[k]] = 0;
+          sx += comp[k] % W + 0.5; sy += Math.floor(comp[k] / W) + 0.5;
+        }
+        removed.push([sx / comp.length, sy / comp.length, comp.length]);
+      }
+    }
+    return removed;
+  }
+
+  function labelComponents(mask, W, H) {
+    var lab = new Int32Array(W * H), n = 0, stack = [];
+    for (var i = 0; i < W * H; i++) {
+      if (!mask[i] || lab[i]) continue;
+      n++; lab[i] = n; stack.push(i);
+      while (stack.length) {
+        var p = stack.pop(), x = p % W, y = (p - x) / W;
+        for (var dy = -1; dy <= 1; dy++) {
+          for (var dx = -1; dx <= 1; dx++) {
+            var xx = x + dx, yy = y + dy;
+            if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+            var q = yy * W + xx;
+            if (mask[q] && !lab[q]) { lab[q] = n; stack.push(q); }
+          }
+        }
+      }
+    }
+    return { lab: lab, n: n };
+  }
+
+  // 半径 r(mm) の円で侵食したとき、部品が2つ以上に分かれる（または消える）かを調べる。
+  // 幅 2r 未満のくびれがあると分断される。外側オフセットだけでは保証できない
+  // （離れた2つの絵柄がフチの円どうしでかろうじて繋がると、その継ぎ目は幾らでも細くなる）。
+  // くびれの位置は、侵食後の破片から材料の中を同時に広げ、別々の破片がぶつかる最短の点で示す。
+  function checkNecks(loops, bbox, r) {
+    var mpp = Math.max(r / 10, (bbox[2] - bbox[0] + bbox[3] - bbox[1]) / 4000);  // r を約10pxで測る
+    var x0 = bbox[0] - 2 * mpp, y1 = bbox[3] + 2 * mpp;
+    var W = Math.ceil((bbox[2] - bbox[0]) / mpp) + 5, H = Math.ceil((bbox[3] - bbox[1]) / mpp) + 5;
+    var lp = loops.map(function (p) { return p.map(function (v) { return [(v[0] - x0) / mpp, (y1 - v[1]) / mpp]; }); });
+    var mat = rasterize(lp, W, H), inv = new Uint8Array(W * H), i;
+    for (i = 0; i < mat.length; i++) inv[i] = mat[i] ? 0 : 1;
+    var dOut = edtSquared(inv, W, H), rp = r / mpp, er = new Uint8Array(W * H);
+    for (i = 0; i < er.length; i++) er[i] = mat[i] && dOut[i] >= rp * rp ? 1 : 0;
+    var parts = labelComponents(mat, W, H), pieces = labelComponents(er, W, H);
+    var perPart = new Int32Array(parts.n + 1), seen = new Uint8Array(pieces.n + 1);
+    for (i = 0; i < er.length; i++) {
+      var pc = pieces.lab[i];
+      if (pc && !seen[pc]) { seen[pc] = 1; perPart[parts.lab[i]]++; }
+    }
+    var broken = [];
+    for (var k = 1; k <= parts.n; k++) if (perPart[k] !== 1) broken.push(k);
+    if (!broken.length) return { broken: 0, at: [], mmPerPx: mpp };
+    // 分断された部品の中で、侵食後の破片から材料内を BFS で広げる。2つの破片の領域がぶつかる所のうち
+    // 両側からの距離の和が最小の点がくびれ。破片が1つも残らない部品（全体が細い）は重心を示す
+    var isBroken = new Uint8Array(parts.n + 1);
+    broken.forEach(function (k) { isBroken[k] = 1; });
+    var owner = new Int32Array(W * H), dist = new Int32Array(W * H), queue = new Int32Array(W * H), qh = 0, qt = 0;
+    for (i = 0; i < er.length; i++) {
+      if (pieces.lab[i] && isBroken[parts.lab[i]]) { owner[i] = pieces.lab[i]; queue[qt++] = i; }
+    }
+    var meet = new Map();
+    while (qh < qt) {
+      var p = queue[qh++], x = p % W, y = (p - x) / W;
+      for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+          var xx = x + dx, yy = y + dy;
+          if ((!dx && !dy) || xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+          var q = yy * W + xx;
+          if (!mat[q]) continue;
+          if (!owner[q]) { owner[q] = owner[p]; dist[q] = dist[p] + 1; queue[qt++] = q; }
+          else if (owner[q] !== owner[p]) {
+            var key = Math.min(owner[p], owner[q]) * 1e6 + Math.max(owner[p], owner[q]), cost = dist[p] + dist[q];
+            var m = meet.get(key);
+            if (!m || cost < m.cost) meet.set(key, { cost: cost, x: (x + xx) / 2 + 0.5, y: (y + yy) / 2 + 0.5 });
+          }
+        }
+      }
+    }
+    var at = [];
+    meet.forEach(function (m) { at.push({ at: [x0 + m.x * mpp, y1 - m.y * mpp] }); });
+    broken.forEach(function (k) {
+      if (perPart[k] !== 0) return;
+      var sx = 0, sy = 0, n = 0;
+      for (var j = 0; j < mat.length; j++) if (parts.lab[j] === k) { sx += j % W + 0.5; sy += Math.floor(j / W) + 0.5; n++; }
+      at.push({ at: [x0 + sx / n * mpp, y1 - sy / n * mpp], whole: true });
+    });
+    at = at.slice(0, 50);
+    return { broken: broken.length, at: at, mmPerPx: mpp };
+  }
+
+  // ------------------------------------------------------------ キーホルダー穴
+
+  // 穴の中心（パディング込み作業グリッドの px）を決める。横位置は kr.position で選び、
+  // 縦位置はその列を上から下ろしていき、絵柄（穴埋め済み）までの距離が clearMm になる所。
+  // 穴の縁から印刷までちょうどフチ幅が空く、いちばん低い（絵柄に近い）位置になる。
+  function keyringCenter(pf, dist, kr, clearMm, g) {
+    var W = pf.W, H = pf.H, f = pf.filled, x, y, i;
+    var minX = W, maxX = -1, topY = -1, topXs = [];
+    for (y = 0; y < H && topY < 0; y++) {
+      for (x = 0; x < W; x++) if (f[y * W + x]) { topY = y; topXs.push(x); }
+    }
+    for (i = 0; i < W * H; i++) if (f[i]) { x = i % W; if (x < minX) minX = x; if (x > maxX) maxX = x; }
+    var cx;
+    if (kr.position === "center") cx = (minX + maxX + 1) / 2;
+    else if (kr.position === "x" && isFinite(kr.xMm)) cx = kr.xMm / g.mmX + g.pad;
+    else cx = topXs[Math.floor(topXs.length / 2)] + 0.5;  // いちばん高い所
+    cx = Math.max(0.5, Math.min(W - 1.5, cx));
+    // 真下に絵柄がない列なら、絵柄のあるいちばん近い列へずらす（耳が宙に浮いた別部品にならないように）
+    var hasCol = new Uint8Array(W), moved = false;
+    for (i = 0; i < W * H; i++) if (f[i]) hasCol[i % W] = 1;
+    var col = Math.floor(cx);
+    if (!hasCol[col]) {
+      for (var dx = 1; dx < W; dx++) {
+        if (col - dx >= 0 && hasCol[col - dx]) { cx = col - dx + 0.5; break; }
+        if (col + dx < W && hasCol[col + dx]) { cx = col + dx + 0.5; break; }
+      }
+      moved = true;
+    }
+    // 画素中心でサンプルした距離（px）を双線形補間し、画素境界からの距離（mm）に直す
+    function dAt(px, py) {
+      var fx = Math.max(0, Math.min(W - 1.001, px - 0.5)), fy = Math.max(0, Math.min(H - 1.001, py - 0.5));
+      var ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, k = iy * W + ix;
+      var v = dist[k] * (1 - tx) * (1 - ty) + dist[k + 1] * tx * (1 - ty) + dist[k + W] * (1 - tx) * ty + dist[k + W + 1] * tx * ty;
+      return (v - 0.5) * g.mmPerPx;
+    }
+    var best = null, bestD = Infinity;
+    for (var py = 0.5; py < H - 0.5; py += 0.25) {
+      var d = dAt(cx, py);
+      if (d < clearMm) return [cx, Math.max(0.5, py - 0.25), moved];
+      if (d < bestD) { bestD = d; best = py; }
+    }
+    return [cx, best, true];
+  }
+
+  // 中心 c・半径 r の円を、弦の膨らみが sagitta 以下になる正多角形で近似する（時計回り）。
+  function circleLoop(c, r, sagitta) {
+    var step = 2 * Math.acos(Math.max(-1, 1 - sagitta / r));
+    var n = Math.max(12, Math.ceil(2 * Math.PI / step));
+    var out = [];
+    for (var i = 0; i < n; i++) {
+      var a = -2 * Math.PI * i / n;
+      out.push([Math.round((c[0] + r * Math.cos(a)) * 1e4) / 1e4, Math.round((c[1] + r * Math.sin(a)) * 1e4) / 1e4]);
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------ 本体
+
+  // rgba: 元解像度の画像（ow x oh）。canvasWidthMm / canvasHeightMm: 印刷キャンバスの実寸。
+  // シルエット判定と孤立点除去は元解像度で行い、判定済みマスクだけを作業解像度へリサンプルする。
+  function computeOutline(rgba, ow, oh, o) {
+    var t0 = Date.now();
+    var borderMm = Math.max(0, o.borderMm || 0), kerfMm = Math.max(0, o.kerfMm || 0);
+    var offsetMm = borderMm + kerfMm / 2;
+    // キーホルダー穴: 絵柄の上に耳（半径 holeR + wall の円）を張り出し、中心に丸穴を開ける。
+    // 穴の縁から印刷までは、外周と同じくフチ幅を空ける（印刷とレーザーの位置ズレを吸収するため）
+    var kr = o.keyring && o.keyring.enabled ? o.keyring : null;
+    var holeR = kr ? Math.max(0.1, (kr.diameterMm || 3) / 2) : 0;
+    var tabR = kr ? holeR + Math.max(0, kr.wallMm != null ? kr.wallMm : 2) + kerfMm / 2 : 0;
+    var holeReach = kr ? holeR + borderMm + tabR : 0;  // 絵柄から耳の上端までの距離
+
+    var sil = buildMask(rgba, ow, oh, o);
+    // JPEG のブロックノイズのような孤立点だけを除く。これを残すとフチ幅の円が独立部品になる。
+    // 絵柄を消さないよう、既定は 0.1mm²（直径約0.36mmの点）未満に限る
+    var despeckleMm2 = o.despeckleMm2 != null ? o.despeckleMm2 : 0.1;
+    var oMm2 = (o.canvasWidthMm / ow) * (o.canvasHeightMm / oh);
+    var specks = despeckleMm2 > 0 ? removeSmallComponents(sil.mask, ow, oh, despeckleMm2 / oMm2) : [];
+
+    var ws = chooseWorkSize(ow, oh, o.canvasWidthMm, {
+      targetPxPerMm: o.targetPxPerMm, maxPixels: o.maxPixels, marginMm: Math.max(offsetMm, holeReach) + 1
+    });
+    var w = ws.w, h = ws.h;
+    var mask = resampleMask(sil.mask, ow, oh, w, h);
+    var mmX = o.canvasWidthMm / w, mmY = o.canvasHeightMm / h;
+    var mmPerPx = (mmX + mmY) / 2;
+    var levelPx = offsetMm / mmPerPx + 0.5;  // 画素中心までの距離 -> 画素境界からの距離に換算
+    var pad = Math.ceil(Math.max(levelPx, holeReach / mmPerPx)) + 3;
+
+    var subjectPx = 0;
+    for (var i = 0; i < mask.length; i++) subjectPx += mask[i];
+    var result = {
+      method: sil.method, bgColor: sil.bgColor, mmPerPx: mmPerPx, work: { w: w, h: h, pad: pad },
+      loops: [], holes: [], fatal: [], warnings: [], info: {},
+      // 除去した孤立点の位置（mm）。絵柄の一部だった場合に気付けるようプレビューに出す
+      specks: specks.map(function (sp) {
+        return { at: [sp[0] * o.canvasWidthMm / ow, o.canvasHeightMm - sp[1] * o.canvasHeightMm / oh], areaMm2: sp[2] * oMm2 };
+      })
+    };
+    if (subjectPx === 0) {
+      result.fatal.push("被写体が見つからない（全面が背景と同じ色と判定された。抽出方式・背景色・許容値を見直す）");
+      return result;
+    }
+    if (subjectPx === w * h) { result.fatal.push("全面が被写体と判定された。背景色・許容値・抽出方式を見直す"); return result; }
+    if (kr && holeR - kerfMm / 2 < 0.05) {
+      result.fatal.push("キーホルダー穴の直径がカーフ補正以下（穴の切断線が作れない）。穴を大きくするかカーフ補正を下げる");
+      return result;
+    }
+
+    var pf = padAndFill(mask, w, h, pad);
+    // 除去した孤立点のうち、穴埋め後の絵柄の内側にあったもの（顔の白地の中のノイズ等）は
+    // 切断線に影響しないので報告しない。外側の背景にあったものだけを知らせる
+    result.specks = result.specks.filter(function (sp) {
+      var x = Math.floor(sp.at[0] / mmX) + pad, y = Math.floor(h - sp.at[1] / mmY) + pad;
+      return !(x >= 0 && y >= 0 && x < pf.W && y < pf.H && pf.filled[y * pf.W + x]);
+    });
+    var d2 = edtSquared(pf.filled, pf.W, pf.H);
+    for (i = 0; i < d2.length; i++) d2[i] = Math.sqrt(d2[i]);
+    var field = d2, level = levelPx;
+    if (kr) {
+      var c = keyringCenter(pf, d2, kr, holeR + borderMm, { pad: pad, mmX: mmX, mmPerPx: mmPerPx });
+      result.keyring = {
+        center: [(c[0] - pad) * mmX, (h - (c[1] - pad)) * mmY], diameterMm: 2 * holeR,
+        wallMm: tabR - holeR - kerfMm / 2, offPart: c[2]
+      };
+      // 外周の場（フチの等値線）と耳の円の場の最小値 = 和集合。等値線 0 を取る
+      var tabPx = tabR / mmPerPx;
+      field = new Float32Array(d2.length); level = 0;
+      for (var gy = 0; gy < pf.H; gy++) {
+        for (var gx = 0; gx < pf.W; gx++) {
+          var k = gy * pf.W + gx;
+          var dc = Math.hypot(gx + 0.5 - c[0], gy + 0.5 - c[1]) - tabPx;
+          field[k] = Math.min(d2[k] - levelPx, dc);
+        }
+      }
+    }
+    var raw = marchingSquares(field, pf.W, pf.H, level);
+
+    // 最外周だけを切る。ほかのループの内側にあるもの（フチで囲われて生じた穴と、その中の島）は
+    // すべて部品の内部なので捨てる。偶奇で選ぶと島が「内側の切断線」として残ってしまう
+    var outer = raw.filter(function (p, k) {
+      for (var j = 0; j < raw.length; j++) if (j !== k && pointInPolygon(p[0], raw[j])) return false;
+      return true;
+    });
+
+    // px（パディング込み作業グリッド）-> mm（DXF、Y上向き、キャンバス左下原点）
+    function toMm(p) {
+      return p.map(function (v) { return [(v[0] - pad) * mmX, (h - (v[1] - pad)) * mmY]; });
+    }
+    var outerMm = outer.map(toMm);
+
+    // 小さい独立部品はオプション指定時だけ落とす（黙って捨てない。除外した面積は報告する）
+    var dropped = [];
+    if (o.dropPartsBelowMm2 > 0) {
+      outerMm = outerMm.filter(function (p) {
+        var a = Math.abs(signedArea(p));
+        if (a < o.dropPartsBelowMm2) { dropped.push(a); return false; }
+        return true;
+      });
+    }
+
+    // 単純化 -> 清掃 -> 丸め -> 全辺検査。交差したら許容誤差を半分にして再試行
+    var tol = o.simplifyMm != null ? o.simplifyMm : 0.02, final = null, hits = [], tries = 0, collapsed = 0;
+    for (tries = 0; tries < 4; tries++) {
+      var t = tries < 3 ? tol / Math.pow(2, tries) : 0;
+      final = outerMm.map(function (p) {
+        var q = roundLoop(simplifyClosed(p, t), 4);
+        q = cleanLoop(q, 1e-4);
+        if (signedArea(q) < 0) q.reverse();  // 外周は反時計回り（DXF の Y上向き座標で）
+        return q;
+      });
+      // 単純化で3点未満に潰れたループを黙って捨てると部品が消えるので、交差と同じく失敗扱い
+      collapsed = final.filter(function (q) { return q.length < 3; }).length;
+      hits = collapsed ? [] : findIntersections(final, 1e-9);
+      if (!hits.length && !collapsed) break;
+    }
+    if (collapsed) {
+      result.fatal.push("単純化しなくても潰れる切断線が" + collapsed + "本ある");
+      final = final.filter(function (q) { return q.length >= 3; });
+    }
+    result.loops = final;
+    if (kr) {
+      // 穴は内側の切断線なので、カーフ補正は内側へ（半径を kerf/2 小さく）。向きは時計回り
+      var hole = circleLoop(result.keyring.center, holeR - kerfMm / 2, 0.005);
+      result.holes = [hole];
+      if (hole.length < 3 || Math.abs(signedArea(hole)) < 1e-6) result.fatal.push("キーホルダー穴の切断線が潰れている");
+      if (!final.some(function (q) { return pointInPolygon(result.keyring.center, q); })) {
+        result.fatal.push("キーホルダー穴が部品の外にある");
+      }
+      var holeHits = findIntersections(final.concat(result.holes), 1e-9);
+      if (holeHits.length) {
+        result.fatal.push("キーホルダー穴が外周と交差・接触している");
+        result.intersections = (result.intersections || []).concat(holeHits);
+      }
+    }
+    tries = Math.min(tries, 3);
+    result.info.simplifyUsedMm = tries < 3 ? tol / Math.pow(2, tries) : 0;
+    result.info.retries = tries;
+    if (hits.length) {
+      result.fatal.push("切断線に交差・接触がある（" + hits.length + "箇所）");
+      result.intersections = hits;
+    }
+    if (!final.length) result.fatal.push("切断線が1本もない");
+
+    // 寸法
+    var bb = [Infinity, Infinity, -Infinity, -Infinity], nPts = 0;
+    final.forEach(function (p) {
+      nPts += p.length;
+      p.forEach(function (v) {
+        bb[0] = Math.min(bb[0], v[0]); bb[1] = Math.min(bb[1], v[1]);
+        bb[2] = Math.max(bb[2], v[0]); bb[3] = Math.max(bb[3], v[1]);
+      });
+    });
+    result.info.bboxMm = bb;
+    result.info.sizeMm = [bb[2] - bb[0], bb[3] - bb[1]];
+    result.info.points = nPts + result.holes.reduce(function (n, q) { return n + q.length; }, 0);
+    result.info.partAreasMm2 = final.map(function (p) { return Math.abs(signedArea(p)); });
+    result.info.droppedAreasMm2 = dropped;
+    result.info.offsetMm = offsetMm;
+    result.info.outsideCanvas = bb[0] < 0 || bb[1] < 0 || bb[2] > o.canvasWidthMm || bb[3] > o.canvasHeightMm;
+
+    // 警告
+    if (final.length >= 2) {
+      result.warnings.push({
+        kind: "parts",
+        text: "独立部品が" + final.length + "個ある（フチで繋がらない）。面積: " +
+          result.info.partAreasMm2.map(function (a) { return a.toFixed(1); }).join(", ") + " mm²"
+      });
+    }
+    if (result.info.outsideCanvas) {
+      result.warnings.push({ kind: "outside", text: "切断線が印刷キャンバスの外にはみ出している（フチぶん。板の余白を確保すること）" });
+    }
+    var minGap = o.minGapMm != null ? o.minGapMm : 0.3;
+    var allLoops = final.concat(result.holes);
+    var gaps = findNarrowGaps(allLoops, minGap);
+    result.gaps = gaps;
+    if (gaps.length) {
+      result.warnings.push({
+        kind: "gap",
+        text: "切断線どうしの間隔が " + minGap + "mm 未満の箇所が" + gaps.length + "箇所（最小 " +
+          gaps[0].dist.toFixed(3) + "mm）。焼け繋がる恐れ"
+      });
+    }
+    var minNeck = o.minNeckMm != null ? o.minNeckMm : 1.0;
+    result.necks = [];
+    if (minNeck > 0 && final.length && !result.fatal.length) {
+      // 切断線はカーフ補正で kerf/2 ずつ外へ出ているので、残る材料は線間の幅 - kerf
+      var nk = checkNecks(allLoops, bb, (minNeck + kerfMm) / 2);
+      result.info.neckBrokenParts = nk.broken;
+      result.info.neckCheckMmPerPx = nk.mmPerPx;
+      result.necks = nk.at;
+      if (nk.broken) {
+        result.warnings.push({
+          kind: "neck",
+          text: "幅 " + minNeck + "mm 未満のくびれで分断されうる部品が" + nk.broken + "個（" + nk.at.length +
+            "箇所を表示）。フチ幅を広げるか、離れた絵柄を寄せる"
+        });
+      }
+    }
+    if (kr && result.holes.length) {
+      // 穴のまわりに実際に残る幅（穴の切断線と外周の切断線の最短距離）
+      var wall = Infinity, hl = result.holes[0];
+      final.forEach(function (q) {
+        for (var a = 0; a < hl.length; a++) {
+          for (var b = 0; b < q.length; b++) {
+            wall = Math.min(wall, segSegDist(hl[a], hl[(a + 1) % hl.length], q[b], q[(b + 1) % q.length]));
+          }
+        }
+      });
+      // 切断線の間隔から両側のカーフ半幅を引いたものが、切断後に実際に残る幅
+      result.keyring.wallActualMm = wall - kerfMm;
+      if (wall - kerfMm < minNeck) {
+        result.warnings.push({ kind: "keyring", text: "キーホルダー穴のまわりに残る幅が " + (wall - kerfMm).toFixed(2) + "mm しかない（" + minNeck + "mm 未満）。穴まわりの幅を広げる" });
+      }
+      if (result.keyring.offPart) {
+        result.warnings.push({ kind: "keyring", text: "指定した位置の真下に絵柄がないため、絵柄のあるいちばん近い位置へずらして穴を付けた" });
+      }
+    }
+    if (result.specks.length) {
+      result.warnings.push({
+        kind: "specks",
+        text: "絵柄の外側にあった孤立点 " + result.specks.length + " 個を除去（" + despeckleMm2 + " mm² 未満）。絵柄の一部ならプレビューの×印を確認し、除去を 0 に"
+      });
+    }
+    result.info.ms = Date.now() - t0;
+    return result;
+  }
+
+  // ------------------------------------------------------------ DXF
+
+  function fmt(v) {
+    var s = v.toFixed(4);
+    return s === "-0.0000" ? "0.0000" : s;
+  }
+
+  // loops: CUT の閉じたループ（mm）。marks: MARK レイヤーに入れる開いた折れ線（mm、省略可）。
+  // MARK を使うときはレイヤー表が違う版の雛形（tpl.mark）を丸ごと使う。CUT の ENTITIES 部分は
+  // どちらの版でも同じ文字列になる（owner が共通で、ハンドルも同じ番号から振るため）
+  function writeDxf(loops, tpl, marks) {
+    var useMark = marks && marks.length;
+    var t = useMark ? tpl.mark : tpl;
+    // ハンドルは両方の版で使われていない番号から振る（CUT の部分をトンボの有無で同じ文字列にするため）
+    var handle = Math.max(tpl.maxHandle, tpl.mark ? tpl.mark.maxHandle : 0) + 1, body = "";
+    function ent(head, p, closed) {
+      var h = (handle++).toString(16).toUpperCase();
+      head.forEach(function (cv) {
+        var code = cv[0].trim(), val = cv[1];
+        if (code === "5") val = h;
+        else if (code === "330") val = t.owner;
+        else if (code === "90") val = String(p.length);
+        else if (code === "70") val = closed ? "1" : "0";
+        body += cv[0] + "\n" + val + "\n";
+      });
+      p.forEach(function (v) { body += " 10\n" + fmt(v[0]) + "\n 20\n" + fmt(v[1]) + "\n"; });
+    }
+    loops.forEach(function (p) { ent(t.entityHead, p, true); });
+    if (useMark) marks.forEach(function (p) { ent(t.markEntityHead, p, false); });
+    var seed = handle.toString(16).toUpperCase();
+    return t.head.replace("@@HANDSEED@@", seed) + body + t.tail;
+  }
+
+  // ------------------------------------------------------------ 印刷用PNG（① トンボ / ② 塗り足し）
+
+  var PRINT = {
+    markArm: 3,        // トンボの十字の腕（中心から端まで, mm）。実機試験（40×35mm）で確認した形
+    markLine: 0.3,     // 印刷する十字の線幅 (mm)
+    markGap: 2,        // 切断線・元キャンバスからトンボまでの最小の間隔 (mm)
+    outer: 1,          // トンボ・塗り足しの外の余白 (mm)
+    minPxPerMm: 11.8,  // 出力解像度の下限（300 dpi）
+    maxPixels: 50e6, maxSide: 16384
+  };
+
+  // 印刷用PNGの配置を決める。res: computeOutline の結果、o: { canvasWidthMm, canvasHeightMm, imgW, imgH,
+  // marks: bool, bleed: bool, bleedMm }。座標は DXF と同じ（元キャンバスの左下が原点、mm）。
+  // 拡張キャンバスは元キャンバスを中心に上下左右同じ余白 M で広げる。中心が同じなので、DXF の左右/上下反転
+  // （元キャンバスの中心線で反転）をトンボにもそのまま当てられ、反転後もトンボどうしが重なる。
+  function printLayout(res, o) {
+    var W = o.canvasWidthMm, H = o.canvasHeightMm, w = o.imgW, h = o.imgH;
+    var out = { errors: [], warnings: [] };
+    if (!(W > 0 && H > 0 && w > 0 && h > 0)) { out.errors.push("キャンバス寸法が不正"); return out; }
+    if (Math.abs(H - W * h / w) > 1e-6 * Math.max(1, H)) { out.errors.push("キャンバスの高さが画像の縦横比と合わない"); return out; }
+    var b = o.bleed ? Math.max(0, o.bleedMm || 0) : 0;
+    var bb = res.info && res.info.bboxMm;
+    if (!bb || !isFinite(bb[0])) { out.errors.push("切断線がない"); return out; }
+    // 切断線が元キャンバスからはみ出す量（4辺の最大）
+    var ov = Math.max(0, -bb[0], -bb[1], bb[2] - W, bb[3] - H);
+    var R = PRINT.markArm, g = o.bleed ? Math.max(PRINT.markGap, b + 1) : PRINT.markGap;
+    var M = o.marks ? ov + g + R + PRINT.outer : ov + b + PRINT.outer;
+    var pIn = w / W;
+    var k = Math.max(1, Math.ceil(PRINT.minPxPerMm / pIn - 1e-9));
+    var mPx, wPx, hPx;
+    for (;;) {
+      mPx = Math.ceil(M * pIn * k - 1e-9);
+      wPx = w * k + 2 * mPx; hPx = h * k + 2 * mPx;
+      if ((wPx * hPx <= PRINT.maxPixels && Math.max(wPx, hPx) <= PRINT.maxSide) || k === 1) break;
+      k--;
+    }
+    if (wPx * hPx > PRINT.maxPixels || Math.max(wPx, hPx) > PRINT.maxSide) {
+      out.errors.push("印刷用PNGが大きすぎる（" + wPx + " × " + hPx + " px）。画像を縮小してから使う");
+    }
+    var p = pIn * k;
+    M = mPx / p;  // 元画像が拡張キャンバスの整数画素位置に乗るよう丸め直す
+    out.k = k; out.pxPerMm = p; out.dpi = p * 25.4; out.marginMm = M; out.marginPx = mPx;
+    out.widthPx = wPx; out.heightPx = hPx; out.widthMm = wPx / p; out.heightMm = hPx / p;
+    out.bleedMm = b; out.markArm = R; out.markLine = PRINT.markLine;
+    var c = M - PRINT.outer - R;  // トンボ中心の、元キャンバスの縁からの距離
+    out.marks = o.marks ? [
+      { x: -c, y: -c, primary: true }, { x: W + c, y: -c }, { x: -c, y: H + c }, { x: W + c, y: H + c }
+    ] : [];
+    if (p < PRINT.minPxPerMm - 1e-9) out.warnings.push("出力解像度が " + (p * 25.4).toFixed(0) + " dpi（300 dpi 未満）");
+    return out;
+  }
+
+  // トンボを DXF の MARK レイヤー用の開いた折れ線（mm）にする。十字2本 ＋ 左下（主）だけ向きの目印の斜線
+  function markSegments(marks, R) {
+    var segs = [];
+    marks.forEach(function (m) {
+      segs.push([[m.x - R, m.y], [m.x + R, m.y]], [[m.x, m.y - R], [m.x, m.y + R]]);
+      if (m.primary) segs.push([[m.x + R / 3, m.y + R / 3], [m.x + R * 5 / 6, m.y + R * 5 / 6]]);
+    });
+    return segs.map(function (s) { return roundLoop(s, 4); });
+  }
+
+  // 同じ設定・同じ切断線なら同じになる短い ID（印刷PNG と DXF のファイル名に入れて組み合わせ違いを防ぐ）
+  function layoutId(loops, layout) {
+    var str = JSON.stringify([loops, layout.widthPx, layout.heightPx, layout.marginPx, layout.k, layout.marks, layout.bleedMm]);
+    var hsh = 2166136261;
+    for (var i = 0; i < str.length; i++) { hsh ^= str.charCodeAt(i); hsh = Math.imul(hsh, 16777619) >>> 0; }
+    return ("0000000" + hsh.toString(16)).slice(-8).slice(0, 4);
+  }
+
+  // 塗り足しを使うときに絵柄の上に描く「穴埋めしたシルエット」（元解像度, 1 = 絵柄）。
+  // 背景が不透明な画像（JPEG など）は、そのまま描くと背景がフチの塗りを覆うので、これをアルファにして描く
+  function artMask(rgba, w, h, o) {
+    var sil = buildMask(rgba, w, h, o);
+    var despeckleMm2 = o.despeckleMm2 != null ? o.despeckleMm2 : 0.1;
+    var oMm2 = (o.canvasWidthMm / w) * (o.canvasHeightMm / h);
+    if (despeckleMm2 > 0) removeSmallComponents(sil.mask, w, h, despeckleMm2 / oMm2);
+    var pf = padAndFill(sil.mask, w, h, 1), m = new Uint8Array(w * h);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) m[y * w + x] = pf.filled[(y + 1) * pf.W + x + 1];
+    return { mask: m, method: sil.method };
+  }
+
+  // ---- 描画（Canvas2D）。プレビューと印刷用PNGで同じ関数を使い、mm → 描画座標の変換 xf と
+  //      1mm あたりの描画単位 s だけを変える（見た目と出力が食い違わないように）
+
+  function tracePath(ctx, p, xf) {
+    ctx.beginPath();
+    p.forEach(function (v, i) { var q = xf(v[0], v[1]); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+    ctx.closePath();
+  }
+
+  // ② 塗り足し: 切断線を b だけ外へ膨らませた領域（ループごとに fill ＋ 幅 2b の丸い stroke ＝ 半径 b の円との
+  // ミンコフスキー和）から、穴を b だけ内へ縮めた領域を抜く。何も描いていない面に最初に描くこと
+  // （穴は destination-out で抜くので、先に描いたものまで消える）
+  function drawBleed(ctx, res, b, s, xf, color) {
+    ctx.save();
+    ctx.fillStyle = color; ctx.strokeStyle = color;
+    ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.lineWidth = 2 * b * s;
+    res.loops.forEach(function (p) { tracePath(ctx, p, xf); ctx.fill(); if (b > 0) ctx.stroke(); });
+    (res.holes || []).forEach(function (p) {
+      var cx = 0, cy = 0;
+      p.forEach(function (v) { cx += v[0]; cy += v[1]; });
+      cx /= p.length; cy /= p.length;
+      var r = Math.min.apply(null, p.map(function (v) { return Math.hypot(v[0] - cx, v[1] - cy); }));
+      if (r <= b) return;  // 塗り足しで穴が埋まる（穴の中はすべて塗ったまま）
+      ctx.globalCompositeOperation = "destination-out";
+      tracePath(ctx, p, xf); ctx.fill();
+      ctx.globalCompositeOperation = "source-over";
+      tracePath(ctx, p, xf); ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  // 塗り足しの層のアルファを 0/255 に揃え、色を塗り色そのものにする（印刷用PNG専用）。
+  // Chrome は太い stroke の中に半透明の細い継ぎ目（α≈230）を残すことがあり、そこだけ白インクが薄くなる。
+  // 塗り足しの外縁は切断線の外（端材）にあるので、アンチエイリアスを捨てても仕上がりは変わらない。
+  // 大きい画像でメモリを食わないよう、帯に分けて処理する
+  function binarizeLayer(ctx, W, H, rgb) {
+    for (var y0 = 0; y0 < H; y0 += 256) {
+      var bh = Math.min(256, H - y0), im = ctx.getImageData(0, y0, W, bh), d = im.data;
+      for (var i = 0; i < d.length; i += 4) {
+        if (d[i + 3] >= 128) { d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2]; d[i + 3] = 255; }
+        else d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0;
+      }
+      ctx.putImageData(im, 0, y0);
+    }
+  }
+
+  // ① トンボ: 十字（線幅 line）と、主（左下）のトンボだけ向きの目印の斜線。markSegments と同じ形
+  function drawMarks(ctx, layout, s, xf, color) {
+    var R = layout.markArm, hw = layout.markLine * s / 2;
+    ctx.save();
+    ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineWidth = 2 * hw; ctx.lineCap = "butt";
+    layout.marks.forEach(function (m) {
+      var a = xf(m.x - R, m.y), b = xf(m.x + R, m.y), c = xf(m.x, m.y - R), d = xf(m.x, m.y + R);
+      ctx.fillRect(Math.min(a[0], b[0]), a[1] - hw, Math.abs(b[0] - a[0]), 2 * hw);
+      ctx.fillRect(c[0] - hw, Math.min(c[1], d[1]), 2 * hw, Math.abs(d[1] - c[1]));
+      if (m.primary) {
+        var e = xf(m.x + R / 3, m.y + R / 3), f = xf(m.x + R * 5 / 6, m.y + R * 5 / 6);
+        ctx.beginPath(); ctx.moveTo(e[0], e[1]); ctx.lineTo(f[0], f[1]); ctx.stroke();
+      }
+    });
+    ctx.restore();
+  }
+
+  // ---- PNG チャンク: pHYs（解像度）と tEXt（このツールの印刷用PNGである目印）を IHDR の直後に入れる
+  var CRC_TABLE = null;
+  function crc32(u, start, end) {
+    if (!CRC_TABLE) {
+      CRC_TABLE = new Uint32Array(256);
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        CRC_TABLE[n] = c >>> 0;
+      }
+    }
+    var crc = 0xffffffff;
+    for (var i = start; i < end; i++) crc = CRC_TABLE[(crc ^ u[i]) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+  function pngChunk(type, data) {
+    var u = new Uint8Array(12 + data.length), i;
+    var len = data.length;
+    u[0] = len >>> 24; u[1] = (len >>> 16) & 255; u[2] = (len >>> 8) & 255; u[3] = len & 255;
+    for (i = 0; i < 4; i++) u[4 + i] = type.charCodeAt(i);
+    u.set(data, 8);
+    var c = crc32(u, 4, 8 + len);
+    u[8 + len] = c >>> 24; u[9 + len] = (c >>> 16) & 255; u[10 + len] = (c >>> 8) & 255; u[11 + len] = c & 255;
+    return u;
+  }
+  // bytes: PNG（Uint8Array）。既存の pHYs は捨てて入れ直す。texts: [[keyword, latin1 文字列], ...]
+  function pngSetMeta(bytes, pxPerMm, texts) {
+    var u = bytes, p = 8, parts = [u.subarray(0, 8)], inserted = false;
+    while (p + 12 <= u.length) {
+      var len = ((u[p] << 24) | (u[p + 1] << 16) | (u[p + 2] << 8) | u[p + 3]) >>> 0;
+      var type = String.fromCharCode(u[p + 4], u[p + 5], u[p + 6], u[p + 7]);
+      var chunk = u.subarray(p, p + 12 + len);
+      if (type !== "pHYs") parts.push(chunk);
+      if (type === "IHDR" && !inserted) {
+        var ppm = Math.round(pxPerMm * 1000), d = new Uint8Array(9);
+        for (var i = 0; i < 2; i++) {
+          d[i * 4] = ppm >>> 24; d[i * 4 + 1] = (ppm >>> 16) & 255; d[i * 4 + 2] = (ppm >>> 8) & 255; d[i * 4 + 3] = ppm & 255;
+        }
+        d[8] = 1;  // 単位 = メートル
+        parts.push(pngChunk("pHYs", d));
+        (texts || []).forEach(function (kv) {
+          var s = kv[0] + "\u0000" + kv[1], t = new Uint8Array(s.length);
+          for (var j = 0; j < s.length; j++) t[j] = s.charCodeAt(j) & 255;
+          parts.push(pngChunk("tEXt", t));
+        });
+        inserted = true;
+      }
+      p += 12 + len;
+      if (type === "IEND") break;
+    }
+    var total = parts.reduce(function (n, q) { return n + q.length; }, 0), out = new Uint8Array(total), o = 0;
+    parts.forEach(function (q) { out.set(q, o); o += q.length; });
+    return out;
+  }
+
+  // 印刷キャンバスの中心線で反転する。flipX: 左右（x → 幅 − x）、flipY: 上下（y → 高さ − y）。
+  // 原点は左下のまま。片方だけの反転は鏡写しで回り方向が逆になるので、頂点順も逆にして保つ
+  // （両方なら180°回転なので回り方向は変わらない）
+  function flipLoops(loops, widthMm, heightMm, flipX, flipY) {
+    if (!flipX && !flipY) return loops.map(function (p) { return p.slice(); });
+    return loops.map(function (p) {
+      var q = p.map(function (v) { return [flipX ? widthMm - v[0] : v[0], flipY ? heightMm - v[1] : v[1]]; });
+      return flipX !== flipY ? q.reverse() : q;
+    });
+  }
+  function mirrorLoopsX(loops, widthMm) { return flipLoops(loops, widthMm, 0, true, false); }
+
+  var api = {
+    resampleMask: resampleMask, chooseWorkSize: chooseWorkSize, alphaFraction: alphaFraction,
+    detectBackground: detectBackground, buildMask: buildMask, padAndFill: padAndFill,
+    edtSquared: edtSquared, marchingSquares: marchingSquares, simplifyClosed: simplifyClosed,
+    cleanLoop: cleanLoop, findIntersections: findIntersections, findNarrowGaps: findNarrowGaps,
+    signedArea: signedArea, checkNecks: checkNecks, computeOutline: computeOutline, writeDxf: writeDxf,
+    mirrorLoopsX: mirrorLoopsX, flipLoops: flipLoops,
+    printLayout: printLayout, markSegments: markSegments, layoutId: layoutId, artMask: artMask,
+    pngSetMeta: pngSetMeta, crc32: crc32, PRINT: PRINT,
+    drawBleed: drawBleed, drawMarks: drawMarks, binarizeLayer: binarizeLayer
+  };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.UVOutline = api;
+})(this);
+
+</script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var MAX_SOURCE_PIXELS = 40e6;  // これを超える画像は読み込み時に縮小する（メモリ保護）
+
+  var state = {
+    name: "", img: null, rgba: null, w: 0, h: 0, dpi: null,
+    result: null, gen: 0, timer: 0, bgPicked: null, picking: false, print: null, printTag: null,
+    view: { scale: 1, x: 0, y: 0, fitted: false }
+  };
+
+  // ---------------------------------------------------------------- 読み込み
+
+  function readDpi(buf) {
+    var u = new Uint8Array(buf), dv = new DataView(buf);
+    // PNG: pHYs チャンク（単位1=メートルのときだけ使う）
+    if (u[0] === 0x89 && u[1] === 0x50) {
+      var p = 8;
+      while (p + 8 < u.length) {
+        var len = dv.getUint32(p), type = String.fromCharCode(u[p + 4], u[p + 5], u[p + 6], u[p + 7]);
+        if (type === "pHYs") {
+          var x = dv.getUint32(p + 8), y = dv.getUint32(p + 12), unit = u[p + 16];
+          return unit === 1 && x === y && x > 0 ? x * 0.0254 : null;
+        }
+        if (type === "IDAT" || type === "IEND") break;
+        p += 12 + len;
+      }
+      return null;
+    }
+    // JPEG: JFIF APP0（単位1=dpi, 2=dpcm のときだけ使う）
+    if (u[0] === 0xff && u[1] === 0xd8) {
+      var q = 2;
+      while (q + 4 < u.length && u[q] === 0xff) {
+        var marker = u[q + 1], seg = dv.getUint16(q + 2);
+        if (marker === 0xe0 && String.fromCharCode(u[q + 4], u[q + 5], u[q + 6], u[q + 7]) === "JFIF") {
+          var unitJ = u[q + 11], xd = dv.getUint16(q + 12), yd = dv.getUint16(q + 14);
+          if (xd !== yd || xd <= 1) return null;
+          return unitJ === 1 ? xd : unitJ === 2 ? xd * 2.54 : null;
+        }
+        if (marker === 0xda) break;
+        q += 2 + seg;
+      }
+    }
+    return null;
+  }
+
+  // このツールが出力した印刷用PNG（tEXt "UVOutline"）なら、その中身を返す
+  function readPrintTag(buf) {
+    var u = new Uint8Array(buf), dv = new DataView(buf);
+    if (!(u[0] === 0x89 && u[1] === 0x50)) return null;
+    var p = 8;
+    while (p + 8 < u.length) {
+      var len = dv.getUint32(p), type = String.fromCharCode(u[p + 4], u[p + 5], u[p + 6], u[p + 7]);
+      if (type === "tEXt") {
+        var t = String.fromCharCode.apply(null, u.subarray(p + 8, p + 8 + len));
+        if (t.indexOf("UVOutline\u0000") === 0) return t.slice(10);
+      }
+      if (type === "IDAT" || type === "IEND") break;
+      p += 12 + len;
+    }
+    return null;
+  }
+
+  function invalidate(msg) {
+    clearTimeout(state.timer);
+    state.gen++;
+    state.result = null;
+    state.print = null;
+    $("save").disabled = true;
+    $("savePrint").disabled = true;
+    $("dxf-out").textContent = "";
+    $("dxf-out").removeAttribute("data-done");
+    $("status").classList.add("stale");
+    renderChecks(null, msg);
+  }
+
+  function loadBlob(blob, name) {
+    var seq = state.loadSeq = (state.loadSeq || 0) + 1;
+    // 旧画像のデータも捨てる。残すと読込中の入力変更で旧画像が再計算され、保存できてしまう
+    state.rgba = null; state.img = null;
+    invalidate("読み込み中…");
+    draw();
+    var dpi = null, tag = null;
+    return blob.arrayBuffer().then(function (buf) {
+      dpi = readDpi(buf);
+      tag = readPrintTag(buf);
+      // EXIF の回転は適用してから画素寸法を決める
+      return createImageBitmap(blob, { imageOrientation: "from-image" });
+    }).then(function (bmp) {
+      if (seq !== state.loadSeq) return;  // 後から別の画像が選ばれた
+      state.dpi = dpi;
+      state.printTag = tag;
+      var w = bmp.width, h = bmp.height, s = 1;
+      if (w * h > MAX_SOURCE_PIXELS) s = Math.sqrt(MAX_SOURCE_PIXELS / (w * h));
+      var cw = Math.round(w * s), ch = Math.round(h * s);
+      var c = document.createElement("canvas");
+      c.width = cw; c.height = ch;
+      var ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(bmp, 0, 0, cw, ch);
+      state.rgba = ctx.getImageData(0, 0, cw, ch).data;
+      state.w = cw; state.h = ch; state.img = c; state.name = name.replace(/\.[^.]+$/, "");
+      state.downscaled = s < 1 ? { w: w, h: h } : null;
+      $("dropName").textContent = name;
+      state.bgPicked = null;
+      state.view.fitted = false;
+      $("fileName").value = "";
+      updateFileName();
+      if (state.dpi && !$("widthMm").value) $("widthMm").value = (cw / s / state.dpi * 25.4).toFixed(2);
+      $("empty").style.display = "none";
+      var bg = UVOutline.detectBackground(state.rgba, cw, ch);
+      $("bgColor").value = rgbToHex(bg);
+      updateSizeHint();
+      schedule(0);
+    }).catch(function (e) {
+      if (seq !== state.loadSeq) return;
+      state.rgba = null; state.img = null;
+      invalidate("画像を読み込めなかった: " + (e && e.message || e));
+      draw();
+    });
+  }
+
+  function rgbToHex(c) { return "#" + c.map(function (v) { return ("0" + v.toString(16)).slice(-2); }).join(""); }
+  function hexToRgb(h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+
+  function updateSizeHint() {
+    if (!state.rgba) return;
+    var wmm = parseFloat($("widthMm").value);
+    var t = state.w + " × " + state.h + " px";
+    if (state.downscaled) t += "（元 " + state.downscaled.w + " × " + state.downscaled.h + " px を縮小して処理）";
+    if (wmm > 0) t += " → " + wmm.toFixed(2) + " × " + (wmm * state.h / state.w).toFixed(2) + " mm（" + (state.w / wmm).toFixed(1) + " px/mm）";
+    else t += " → キャンバス幅 mm を入力してください";
+    if (state.dpi) t += "。画像の記録解像度は " + state.dpi.toFixed(0) + " dpi（幅 " + (state.w / state.dpi * 25.4).toFixed(2) + " mm 相当）。印刷時の実寸と一致するか確認してください";
+    else t += "。画像に解像度の記録がないため、印刷ソフトで指定した幅を入れてください";
+    $("sizeHint").textContent = t;
+  }
+
+  // ---------------------------------------------------------------- 計算
+
+  function params() {
+    var wmm = parseFloat($("widthMm").value);
+    return {
+      canvasWidthMm: wmm, canvasHeightMm: wmm * state.h / state.w,
+      method: $("method").value,
+      bgColor: hexToRgb($("bgColor").value),
+      colorTol: num("colorTol", 32), alphaThreshold: num("alphaThr", 128),
+      despeckleMm2: num("despeckle", 0.1),
+      borderMm: num("border", 2), kerfMm: num("kerf", 0), simplifyMm: num("simplify", 0.02),
+      dropPartsBelowMm2: num("dropParts", 0),
+      minNeckMm: num("minNeck", 1), minGapMm: num("minGap", 0.3),
+      keyring: {
+        enabled: $("krOn").checked, diameterMm: num("krDia", 3), wallMm: num("krWall", 2),
+        position: $("krPos").value, xMm: parseFloat($("krX").value)
+      }
+    };
+  }
+  function num(id, d) { var v = parseFloat($(id).value); return isFinite(v) && v >= 0 ? v : d; }
+
+  function schedule(delay) {
+    clearTimeout(state.timer);
+    var gen = ++state.gen;
+    $("save").disabled = true;
+    $("savePrint").disabled = true;
+    state.timer = setTimeout(function () { compute(gen); }, delay == null ? 200 : delay);
+  }
+
+  function compute(gen) {
+    if (!state.rgba) return;
+    var p = params();
+    if (!(p.canvasWidthMm > 0)) { $("status").classList.add("stale"); renderChecks(null, "キャンバス幅 mm を入力してください"); draw(); return; }
+    $("status").classList.add("busy");
+    // 描画を一度返してから重い計算に入る
+    setTimeout(function () {
+      if (gen !== state.gen) return;  // 計算中に入力が変わった
+      var res;
+      try { res = UVOutline.computeOutline(state.rgba, state.w, state.h, p); }
+      catch (e) { res = { fatal: ["内部エラー: " + e.message], warnings: [], loops: [], info: {} }; }
+      if (gen !== state.gen) return;
+      state.result = res; state.params = p;
+      updatePrint();
+      updateFileName();
+      $("methodHint").textContent = res.method ? "使用中: " + (res.method === "alpha" ? "透明度" : "背景色 " + rgbToHex(res.bgColor)) : "";
+      renderChecks(res);
+      draw();
+      var ok = res.fatal.length === 0 && res.loops.length > 0;
+      $("save").disabled = !ok;
+      $("savePrint").disabled = !ok || !state.print;
+      if (ok) updateDump();
+      renderStatus(res);
+    }, 0);
+  }
+
+  // 仕上がり寸法の読み取り（数値だけを組むので innerHTML で良い）
+  function renderStatus(res) {
+    var i = res.info || {}, nh = (res.holes || []).length;
+    var dd = function (v, u) { return v == null || v === "" ? "—" : v + (u ? "<small>" + u + "</small>" : ""); };
+    var el = $("status");
+    el.innerHTML =
+      '<p class="bh"><span>仕上がり寸法</span><span class="aux"><span class="wh">W × H</span></span></p>' +
+      '<div class="ro-big"><span class="n">' + (i.sizeMm ? i.sizeMm[0].toFixed(2) : "—") + '</span><span class="x">×</span>' +
+      '<span class="n">' + (i.sizeMm ? i.sizeMm[1].toFixed(2) : "—") + '</span><span class="u">mm</span></div>' +
+      '<dl class="ro-sub">' +
+      '<div><dt>部品</dt><dd>' + dd(res.loops.length, nh ? "（穴 " + nh + "）" : "") + '</dd></div>' +
+      '<div><dt>頂点</dt><dd>' + dd(i.points) + '</dd></div>' +
+      '<div><dt>作業分解能</dt><dd>' + dd(res.mmPerPx ? res.mmPerPx.toFixed(3) : null, "mm/px") + '</dd></div>' +
+      '<div><dt>計算</dt><dd>' + dd(i.ms, "ms") + '</dd></div></dl>';
+    el.classList.remove("busy", "stale");
+  }
+
+  // 内側（穴）を先に切る。外周を先に切ると部品が動いて穴の位置がずれる
+  function cutOrder(res) { return (res.holes || []).concat(res.loops); }
+
+  // 保存する切断線（反転モードなら左右反転済み）
+  function outputLoops(res) {
+    var loops = cutOrder(res);
+    return UVOutline.flipLoops(loops, state.params.canvasWidthMm, state.params.canvasHeightMm, isMirrored(), isFlippedY());
+  }
+
+  // DXF の MARK レイヤー（トンボ）。CUT と同じく元キャンバスの中心線で反転する
+  function outputMarks() {
+    var pr = state.print;
+    if (!pr || !pr.layout.marks.length) return [];
+    var segs = UVOutline.markSegments(pr.layout.marks, pr.layout.markArm);
+    return UVOutline.flipLoops(segs, state.params.canvasWidthMm, state.params.canvasHeightMm, isMirrored(), isFlippedY());
+  }
+  function dxfText(res) { return UVOutline.writeDxf(outputLoops(res), UV_DXF_TEMPLATE, outputMarks()); }
+
+  function updateDump() {
+    if (!/[?&]dump=1/.test(location.search)) return;
+    var res = state.result;
+    if (!res || res.fatal.length || !res.loops.length) return;
+    $("dxf-out").textContent = dxfText(res);
+    $("dxf-out").setAttribute("data-done", "1");
+  }
+
+  function renderChecks(res, msg) {
+    var ul = $("checks"), items = [];
+    if (!res) { items.push(["warn", msg]); }
+    else {
+      if (state.printTag) {
+        items.push(["warn", "この画像はこのツールで作った印刷用PNG（" + state.printTag + "）。余白とトンボまで絵柄として扱われる。切断線は元の画像から作ること"]);
+      }
+      res.fatal.forEach(function (f) { items.push(["bad", f + "（保存不可）"]); });
+      if (!res.fatal.length) {
+        items.push(["ok", "閉じた切断線 " + res.loops.length + " 本・交差/接触/長さゼロ辺なし" +
+          (res.info.retries ? "（単純化を " + res.info.simplifyUsedMm + " mm に下げて解消）" : "")]);
+        if (!res.warnings.some(function (w) { return w.kind === "neck"; })) items.push(["ok", "くびれ: 幅 " + state.params.minNeckMm + " mm 未満で分断される部品なし"]);
+        if (!res.warnings.some(function (w) { return w.kind === "gap"; })) items.push(["ok", "切断線どうしの間隔: " + state.params.minGapMm + " mm 以上"]);
+        if (res.loops.length === 1) items.push(["ok", "1枚で抜ける（独立部品 1）"]);
+        if (res.keyring && res.holes.length) {
+          items.push(["ok", "キーホルダー穴 ⌀" + res.keyring.diameterMm.toFixed(1) + " mm（中心 " +
+            viewX(res.keyring.center[0]).toFixed(2) + ", " + viewY(res.keyring.center[1]).toFixed(2) + " mm" +
+            (isMirrored() || isFlippedY() ? "・反転後" : "") + "）・まわりの幅 " +
+            res.keyring.wallActualMm.toFixed(2) + " mm"]);
+        }
+      }
+      res.warnings.forEach(function (w) { items.push(["warn", w.text]); });
+      if (res.info && res.info.droppedAreasMm2 && res.info.droppedAreasMm2.length) {
+        items.push(["warn", "独立部品 " + res.info.droppedAreasMm2.length + " 個を除外: " + res.info.droppedAreasMm2.map(function (a) { return a.toFixed(1); }).join(", ") + " mm²"]);
+      }
+    }
+    var n = { ok: 0, warn: 0, bad: 0 };
+    items.forEach(function (it) { n[it[0]]++; });
+    $("checkSum").innerHTML = res ? "OK " + n.ok + (n.warn ? '　<span class="w">注意 ' + n.warn + "</span>" : "") +
+      (n.bad ? '　<span class="b">不可 ' + n.bad + "</span>" : "") : "";
+    ul.innerHTML = "";
+    items.forEach(function (it) {
+      var li = document.createElement("li");
+      li.className = it[0]; li.textContent = it[1];
+      ul.appendChild(li);
+    });
+  }
+
+  // ---------------------------------------------------------------- 印刷用PNG（① トンボ / ② 塗り足し）
+
+  function printOpts() {
+    return { marks: $("prMarks").checked, bleed: $("prBleed").checked, color: $("prColor").value,
+             bleedMm: Math.min(3, Math.max(0.2, num("prBleedMm", 1))) };
+  }
+
+  function syncPrintUi() {
+    var o = printOpts();
+    $("printSet").classList.toggle("off", !o.marks && !o.bleed);
+    $("prColor").disabled = !o.bleed; $("prBleedMm").disabled = !o.bleed;
+    $("savePrint").hidden = !o.marks && !o.bleed;
+  }
+
+  // 計算結果と印刷オプションから配置を決める。DXF と PNG はどちらもこの state.print から作る
+  function updatePrint() {
+    var o = printOpts(), res = state.result, msg = "";
+    state.print = null;
+    if ((o.marks || o.bleed) && res && !res.fatal.length && res.loops.length) {
+      var lay = UVOutline.printLayout(res, { canvasWidthMm: state.params.canvasWidthMm, canvasHeightMm: state.params.canvasHeightMm,
+        imgW: state.w, imgH: state.h, marks: o.marks, bleed: o.bleed, bleedMm: o.bleedMm });
+      if (state.downscaled) lay.errors.push("読み込み時に縮小した画像では印刷用PNGを作れない（元 " + state.downscaled.w + " × " + state.downscaled.h + " px）。画像を縮小してから読み込む");
+      if (!lay.errors.length) {
+        state.print = { layout: lay, opts: o, id: UVOutline.layoutId(cutOrder(res), lay), art: null };
+        if (o.bleed) state.print.art = maskedArt(res);
+      }
+      msg = lay.errors.length ? lay.errors.join("。") : "";
+    }
+    var pr = state.print;
+    $("savePrint").disabled = !pr;
+    if (pr) {
+      var L = pr.layout;
+      $("printHint").innerHTML = "印刷用PNGは <b>" + L.widthMm.toFixed(2) + " × " + L.heightMm.toFixed(2) + " mm</b> で印刷する" +
+        "（" + L.dpi.toFixed(0) + " dpi・元画像の " + L.k + " 倍・余白 " + L.marginMm.toFixed(2) + " mm・ID " + pr.id + "）。" +
+        "PNGは反転しない（裏刷りなら印刷ソフトで反転）。" + (L.warnings.length ? L.warnings.join("。") : "");
+      $("printSize").innerHTML = "印刷幅 <b>" + L.widthMm.toFixed(2) + " mm</b>（高さ " + L.heightMm.toFixed(2) + " mm）で印刷・ID " + pr.id +
+        (o.marks ? "。4つのトンボが同時に重ならないなら印刷幅が違う" : "");
+    } else {
+      $("printHint").textContent = msg || (o.marks || o.bleed ? "切断線ができると印刷幅を表示します。" : "");
+      $("printSize").textContent = msg;
+    }
+    $("saveNote").textContent = pr && pr.layout.marks.length
+      ? "DXF は CUT（赤・切断）と MARK（青・トンボ）。トンボを合わせたら MARK を削除するか加工しない設定に。座標は元の印刷キャンバスの左下が (0, 0)。"
+      : "保存されるのは CUT レイヤー（赤）だけ。座標は印刷キャンバスの左下が (0, 0)。";
+  }
+
+  // 塗り足しの上に描く絵柄。背景色で抜く方式では、穴埋めしたシルエットの外を透明にする
+  // （そのまま描くと不透明な背景がフチの塗りを覆う）。透明度方式は元画像のまま
+  function maskedArt(res) {
+    if (res.method !== "color") return state.img;
+    if (state.artCache && state.artCache.res === res) return state.artCache.art;  // 色の変更などで作り直さない
+    var m = UVOutline.artMask(state.rgba, state.w, state.h, state.params).mask;
+    var c = document.createElement("canvas");
+    c.width = state.w; c.height = state.h;
+    var cx = c.getContext("2d"), im = cx.createImageData(state.w, state.h);
+    im.data.set(state.rgba);
+    for (var i = 0; i < m.length; i++) if (!m[i]) im.data[i * 4 + 3] = 0;
+    cx.putImageData(im, 0, 0);
+    state.artCache = { res: res, art: c };
+    return c;
+  }
+
+  // 印刷用PNG を作る。mm → PNG 画素: X = (x + M)·p, Y = (H + M − y)·p（Y下向き）
+  function renderPrintPng() {
+    var pr = state.print, L = pr.layout, res = state.result, H = state.params.canvasHeightMm;
+    var c = document.createElement("canvas");
+    c.width = L.widthPx; c.height = L.heightPx;
+    var cx = c.getContext("2d");
+    if (!cx) return Promise.reject(new Error("キャンバスを確保できない（" + L.widthPx + " × " + L.heightPx + " px）"));
+    var p = L.pxPerMm, M = L.marginMm;
+    var xf = function (x, y) { return [(x + M) * p, (H + M - y) * p]; };
+    if (pr.opts.bleed) {
+      UVOutline.drawBleed(cx, res, L.bleedMm, p, xf, pr.opts.color);
+      UVOutline.binarizeLayer(cx, L.widthPx, L.heightPx, hexToRgb(pr.opts.color));
+    }
+    cx.imageSmoothingEnabled = false;  // k 倍は最近傍（元画素の正方形をそのまま拡大）
+    cx.drawImage(pr.art || state.img, L.marginPx, L.marginPx, state.w * L.k, state.h * L.k);
+    if (L.marks.length) UVOutline.drawMarks(cx, L, p, xf, "#000000");
+    return new Promise(function (resolve, reject) {
+      c.toBlob(function (blob) {
+        c.width = 0; c.height = 0;  // 大きいので早めに解放
+        if (!blob) { reject(new Error("PNG を作れなかった（メモリ不足の可能性）")); return; }
+        blob.arrayBuffer().then(function (buf) {
+          var tag = "id=" + pr.id + " width=" + L.widthMm.toFixed(2) + "mm";
+          resolve(new Blob([UVOutline.pngSetMeta(new Uint8Array(buf), p, [["UVOutline", tag]])], { type: "image/png" }));
+        }, reject);
+      }, "image/png");
+    });
+  }
+
+  function printSuffix() {
+    var pr = state.print;
+    return pr ? "_W" + pr.layout.widthMm.toFixed(2) + "mm_" + pr.id : "";
+  }
+
+  // ---------------------------------------------------------------- 描画（mm 座標、Y上向き）
+
+  var cv = $("view"), ctx = cv.getContext("2d");
+
+  function fitView() {
+    var p = state.params || params(), W = p.canvasWidthMm, H = p.canvasHeightMm;
+    var bb = [0, 0, W, H];
+    if (state.result && state.result.info && state.result.info.bboxMm) {
+      var b = state.result.info.bboxMm;
+      var bx0 = isMirrored() ? W - b[2] : b[0], bx1 = isMirrored() ? W - b[0] : b[2];
+      var by0 = isFlippedY() ? H - b[3] : b[1], by1 = isFlippedY() ? H - b[1] : b[3];
+      bb = [Math.min(0, bx0), Math.min(0, by0), Math.max(W, bx1), Math.max(H, by1)];
+    }
+    if (state.print) {
+      var M = state.print.layout.marginMm;
+      bb = [Math.min(bb[0], -M), Math.min(bb[1], -M), Math.max(bb[2], W + M), Math.max(bb[3], H + M)];
+    }
+    var r = cv.getBoundingClientRect();
+    var s = 0.9 * Math.min(r.width / (bb[2] - bb[0]), r.height / (bb[3] - bb[1]));
+    state.view.scale = s;
+    state.view.x = r.width / 2 - s * (bb[0] + bb[2]) / 2;
+    state.view.y = r.height / 2 + s * (bb[1] + bb[3]) / 2;
+    state.view.fitted = true;
+  }
+
+  function isMirrored() { return $("mirror").checked; }
+  function isFlippedY() { return $("flipY").checked; }
+  function curWidthMm() { return (state.params || params()).canvasWidthMm; }
+  function curHeightMm() { return (state.params || params()).canvasHeightMm; }
+  // 表示上の座標と DXF/計算上の座標の変換（反転モードでは x → 幅 − x、y → 高さ − y）。どちらも自分自身が逆変換
+  function viewX(x) { return isMirrored() ? curWidthMm() - x : x; }
+  function viewY(y) { return isFlippedY() ? curHeightMm() - y : y; }
+  function toScreen(x, y) { return [state.view.x + viewX(x) * state.view.scale, state.view.y - viewY(y) * state.view.scale]; }
+  function screenYToMm(clientY) {
+    var r = cv.getBoundingClientRect();
+    return viewY((state.view.y - (clientY - r.top)) / state.view.scale);
+  }
+  function screenXToMm(clientX) {
+    var r = cv.getBoundingClientRect();
+    return viewX((clientX - r.left - state.view.x) / state.view.scale);
+  }
+
+  function draw() {
+    var dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+    if (!state.img) return;
+    var p = state.params || params();
+    if (!(p.canvasWidthMm > 0)) return;
+    if (!state.view.fitted) fitView();
+    var css = getComputedStyle(document.documentElement);
+    var s = state.view.scale, tl = [state.view.x, state.view.y - p.canvasHeightMm * s];
+    var pr = state.print && state.result ? state.print : null;
+    // 印刷用PNG と同じ描画関数で、塗り足し → 絵柄 → トンボの順に描く（プレビューは DXF と同じく反転して表示）
+    if (pr && pr.opts.bleed) UVOutline.drawBleed(ctx, state.result, pr.layout.bleedMm, s, toScreen, pr.opts.color);
+    ctx.imageSmoothingEnabled = s * p.canvasWidthMm / state.w < 3;
+    ctx.save();
+    // キャンバス枠の中で反転して描く
+    if (isMirrored()) { ctx.translate(2 * tl[0] + p.canvasWidthMm * s, 0); ctx.scale(-1, 1); }
+    if (isFlippedY()) { ctx.translate(0, 2 * tl[1] + p.canvasHeightMm * s); ctx.scale(1, -1); }
+    ctx.drawImage(pr && pr.art ? pr.art : state.img, tl[0], tl[1], p.canvasWidthMm * s, p.canvasHeightMm * s);
+    ctx.restore();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = css.getPropertyValue("--muted");
+    ctx.lineWidth = 1;
+    ctx.strokeRect(tl[0], tl[1], p.canvasWidthMm * s, p.canvasHeightMm * s);
+    if (pr) {
+      var Mm = pr.layout.marginMm;
+      ctx.strokeRect(tl[0] - Mm * s, tl[1] - Mm * s, (p.canvasWidthMm + 2 * Mm) * s, (p.canvasHeightMm + 2 * Mm) * s);
+    }
+    ctx.setLineDash([]);
+    if (pr && pr.layout.marks.length) UVOutline.drawMarks(ctx, pr.layout, s, toScreen, "#000000");
+    // 校正刷りのトンボ（印刷キャンバスの四隅、外側に少し離して）。① の本物のトンボを出すときは描かない
+    if (!(pr && pr.layout.marks.length)) {
+      var cw = p.canvasWidthMm * s, ch = p.canvasHeightMm * s, g = 6, L = 14;
+      ctx.beginPath();
+      [[tl[0], tl[1], -1, -1], [tl[0] + cw, tl[1], 1, -1], [tl[0], tl[1] + ch, -1, 1], [tl[0] + cw, tl[1] + ch, 1, 1]].forEach(function (c) {
+        ctx.moveTo(c[0] + c[2] * g, c[1]); ctx.lineTo(c[0] + c[2] * (g + L), c[1]);
+        ctx.moveTo(c[0], c[1] + c[3] * g); ctx.lineTo(c[0], c[1] + c[3] * (g + L));
+      });
+      ctx.stroke();
+    }
+    var res = state.result;
+    if (!res) return;
+    ctx.strokeStyle = css.getPropertyValue("--cut");
+    ctx.lineWidth = 1.5;
+    res.loops.concat(res.holes || []).forEach(function (loop) {
+      ctx.beginPath();
+      loop.forEach(function (v, i) { var q = toScreen(v[0], v[1]); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+      ctx.closePath(); ctx.stroke();
+    });
+    ctx.strokeStyle = css.getPropertyValue("--warn");
+    ctx.lineWidth = 2;
+    (res.gaps || []).concat(res.intersections || [], res.necks || []).forEach(function (g) {
+      var q = toScreen(g.at[0], g.at[1]);
+      ctx.beginPath(); ctx.arc(q[0], q[1], 10, 0, Math.PI * 2); ctx.stroke();
+    });
+    ctx.lineWidth = 1.5;
+    (res.specks || []).slice(0, 2000).forEach(function (g) {
+      var q = toScreen(g.at[0], g.at[1]);
+      ctx.beginPath();
+      ctx.moveTo(q[0] - 4, q[1] - 4); ctx.lineTo(q[0] + 4, q[1] + 4);
+      ctx.moveTo(q[0] + 4, q[1] - 4); ctx.lineTo(q[0] - 4, q[1] + 4);
+      ctx.stroke();
+    });
+  }
+
+  // ---------------------------------------------------------------- 操作
+
+  var drag = null;
+  $("stage").addEventListener("wheel", function (e) {
+    e.preventDefault();
+    var r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    var f = Math.exp(-e.deltaY * 0.0015);
+    state.view.x = mx - (mx - state.view.x) * f;
+    state.view.y = my - (my - state.view.y) * f;
+    state.view.scale *= f;
+    draw();
+  }, { passive: false });
+  $("stage").addEventListener("pointerdown", function (e) {
+    if (state.picking === "bg") { pickAt(e); return; }
+    if (state.picking === "hole") { placeHole(e); return; }
+    drag = { x: e.clientX, y: e.clientY, vx: state.view.x, vy: state.view.y };
+    $("stage").setPointerCapture(e.pointerId);
+  });
+  $("stage").addEventListener("pointermove", function (e) {
+    if (!drag) return;
+    state.view.x = drag.vx + e.clientX - drag.x;
+    state.view.y = drag.vy + e.clientY - drag.y;
+    draw();
+  });
+  $("stage").addEventListener("pointerup", function () { drag = null; });
+  $("stage").addEventListener("dblclick", function () { state.view.fitted = false; draw(); });
+
+  function setPicking(mode) {
+    state.picking = mode;
+    $("pick").classList.toggle("on", mode === "bg");
+    $("krPick").classList.toggle("on", mode === "hole");
+    $("pick").setAttribute("aria-pressed", mode === "bg");
+    $("krPick").setAttribute("aria-pressed", mode === "hole");
+    $("stage").classList.toggle("picking", !!mode);
+  }
+
+  function placeHole(e) {
+    var xmm = screenXToMm(e.clientX);
+    setPicking(null);
+    $("krOn").checked = true;
+    $("krPos").value = "x";
+    $("krX").value = xmm.toFixed(2);
+    syncKeyringUi();
+    schedule(0);
+  }
+
+  function syncKeyringUi() {
+    $("krX").disabled = $("krPos").value !== "x";
+    $("krX").closest("fieldset").classList.toggle("off", !$("krOn").checked);
+  }
+
+  function pickAt(e) {
+    var p = state.params || params();
+    var xmm = screenXToMm(e.clientX);
+    var ymm = screenYToMm(e.clientY);
+    var px = Math.floor(xmm / p.canvasWidthMm * state.w), py = Math.floor((p.canvasHeightMm - ymm) / p.canvasHeightMm * state.h);
+    setPicking(null);
+    if (px < 0 || py < 0 || px >= state.w || py >= state.h) return;
+    var i = (py * state.w + px) * 4;
+    $("bgColor").value = rgbToHex([state.rgba[i], state.rgba[i + 1], state.rgba[i + 2]]);
+    if ($("method").value === "auto") $("method").value = "color";
+    schedule(0);
+  }
+
+  $("pick").addEventListener("click", function () { setPicking(state.picking === "bg" ? null : "bg"); });
+  $("krPick").addEventListener("click", function () { setPicking(state.picking === "hole" ? null : "hole"); });
+  $("krOn").addEventListener("change", function () { syncKeyringUi(); state.view.fitted = false; schedule(0); });
+  $("krPos").addEventListener("change", function () {
+    // X 指定に切り替えたときは、今の穴の位置を初期値にする
+    if ($("krPos").value === "x" && !$("krX").value && state.result && state.result.keyring) {
+      $("krX").value = state.result.keyring.center[0].toFixed(2);
+    }
+    syncKeyringUi(); schedule(0);
+  });
+  syncKeyringUi();
+  ["mirror", "flipY"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      state.view.fitted = false; draw(); updateDump(); updateFileName();
+      if (state.result) renderChecks(state.result);
+    });
+  });
+  ["prMarks", "prBleed", "prColor", "prBleedMm"].forEach(function (id) {
+    $(id).addEventListener(id === "prMarks" || id === "prBleed" ? "change" : "input", function () {
+      syncPrintUi(); updatePrint(); updateFileName(); updateDump();
+      state.view.fitted = false; draw();
+    });
+  });
+  syncPrintUi();
+  $("autoBg").addEventListener("click", function () {
+    if (!state.rgba) return;
+    $("bgColor").value = rgbToHex(UVOutline.detectBackground(state.rgba, state.w, state.h));
+    schedule(0);
+  });
+
+  ["widthMm", "method", "bgColor", "colorTol", "alphaThr", "despeckle", "border", "kerf", "simplify",
+   "dropParts", "minNeck", "minGap", "krDia", "krWall", "krX"].forEach(function (id) {
+    $(id).addEventListener("input", function () {
+      if (id === "widthMm") { updateSizeHint(); state.view.fitted = false; }
+      schedule();
+    });
+  });
+
+  // ---------------------------------------------------------------- ファイル名
+
+  function autoFileName() {
+    var border = state.params ? state.params.borderMm : num("border", 2);
+    return (state.name || "outline") + "_uvcut_" + border + "mm" +
+      (isMirrored() ? "_mirror" : "") + (isFlippedY() ? "_flipY" : "") + printSuffix();
+  }
+  // 入力欄の名前（空なら自動の名前）。OS で使えない文字は _ に置き換え、拡張子は .dxf に揃える
+  function outputFileName() {
+    var n = $("fileName").value.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim()
+      .replace(/\.dxf$/i, "").replace(/^\.+|[. ]+$/g, "");
+    return (n || autoFileName()) + ".dxf";
+  }
+  function updateFileName() {
+    $("fileName").placeholder = autoFileName();
+    var typed = $("fileName").value.trim() !== "";
+    $("fileNameHint").textContent = typed
+      ? "保存名: " + outputFileName()
+      : "空欄なら薄く表示されている名前で保存します。.dxf は自動で付きます。";
+  }
+  $("fileName").addEventListener("input", updateFileName);
+  $("fileName").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !$("save").disabled) $("save").click();
+  });
+  updateFileName();
+
+  $("save").addEventListener("click", function () {
+    var res = state.result;
+    if (!res || res.fatal.length) return;
+    download(new Blob([dxfText(res)], { type: "application/dxf" }), outputFileName());
+  });
+  function download(blob, name) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  $("savePrint").addEventListener("click", function () {
+    if (!state.print || !state.result || state.result.fatal.length) return;
+    var gen = state.gen, name = (state.name || "outline") + "_print" + printSuffix() + ".png";
+    $("savePrint").disabled = true;
+    $("printSize").textContent = "PNG を作成中…";
+    renderPrintPng().then(function (blob) {
+      if (gen === state.gen) download(blob, name);
+    }, function (e) {
+      $("printHint").textContent = "印刷用PNGを保存できなかった: " + (e && e.message || e);
+    }).then(function () { if (gen === state.gen) updatePrint(); });  // 「作成中…」を戻す（絵柄はキャッシュ済み）
+  });
+
+  var drop = $("drop");
+  drop.addEventListener("click", function () { $("file").click(); });
+  drop.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); }
+  });
+  $("file").addEventListener("change", function () { if (this.files[0]) loadBlob(this.files[0], this.files[0].name); });
+  drop.addEventListener("dragover", function (e) { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", function () { drop.classList.remove("over"); });
+  drop.addEventListener("drop", function (e) {
+    e.preventDefault(); drop.classList.remove("over");
+    var f = e.dataTransfer.files[0];
+    if (f) loadBlob(f, f.name);
+  });
+  window.addEventListener("resize", draw);
+
+  // テスト用: ?src=<画像URL>&width=<mm>&border=<mm>&dump=1 で読み込み、DXF を #dxf-out に書き出す
+  var qs = new URLSearchParams(location.search);
+  if (qs.get("width")) $("widthMm").value = qs.get("width");
+  if (qs.get("border")) $("border").value = qs.get("border");
+  if (qs.get("mirror") === "1") $("mirror").checked = true;
+  if (qs.get("flipY") === "1") $("flipY").checked = true;
+  if (qs.get("print")) {
+    var pq = qs.get("print");
+    $("prMarks").checked = pq === "marks" || pq === "both";
+    $("prBleed").checked = pq === "bleed" || pq === "both";
+    if (qs.get("bleedMm")) $("prBleedMm").value = qs.get("bleedMm");
+    syncPrintUi();
+  }
+  if (qs.get("keyring")) {
+    var kq = qs.get("keyring");
+    $("krOn").checked = true;
+    if (kq === "top" || kq === "center") $("krPos").value = kq;
+    else { $("krPos").value = "x"; $("krX").value = kq; }
+    syncKeyringUi();
+  }
+  if (qs.get("src")) {
+    fetch(qs.get("src")).then(function (r) { return r.blob(); })
+      .then(function (b) { return loadBlob(b, decodeURIComponent(qs.get("src").split("/").pop())); });
+  }
+})();
+</script>
+</body>
+</html>
